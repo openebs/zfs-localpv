@@ -62,6 +62,17 @@ PV: `volume` for a per-volume key, `storageclass` for the StorageClass
 The annotation can only be set when the PVC is created: on Kubernetes >= 1.30,
 the Helm chart installs a ValidatingAdmissionPolicy that refuses adding,
 changing or removing it on an existing PVC (`encryptionPolicies.enabled`).
+ - Auto-generated per-volume encryption keys
+With `autoCreateEncryptionKey: "true"` on the StorageClass, every volume gets
+its own generated key, with nothing to set per PVC, which suits StatefulSets and
+operators creating PVCs through `volumeClaimTemplates`. Like a key Secret, it
+enables encryption with the default cipher on a StorageClass that leaves
+`encryption` unset, and is refused with `encryption: off`. The node agent stores
+the key in an immutable Secret `zfs-enc-<volume>` in the driver namespace right
+before creating the dataset, and deletes it once the dataset is destroyed. A
+ValidatingAdmissionPolicy shipped with the chart (Kubernetes 1.30+,
+`encryptionPolicies.enabled`) protects these Secrets from deletion, and is
+kept on `helm uninstall`.
 
 Behaviour Changes
 
