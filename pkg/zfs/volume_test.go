@@ -1,6 +1,8 @@
 package zfs
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -43,28 +45,107 @@ func TestIsVolumeReady(t *testing.T) {
 	}
 }
 
+// TestNewVolumeError checks that the error recorded for a failed volume
+// creation keeps the message verbatim, and is classified as
+// InsufficientCapacity only when a zfs command ran out of space.
+func TestNewVolumeError(t *testing.T) {
+	exitErr := errors.New("exit status 1")
+	tests := []struct {
+		name string
+		err  error
+		want *apis.VolumeError
+	}{
+		{
+			name: "no error",
+		},
+		{
+			name: "zfs out of space",
+			err:  NewZFSError("zfs create", "tank/pvc-1", exitErr, []byte("cannot create 'tank/pvc-1': out of space\n")),
+			want: &apis.VolumeError{
+				Code:    apis.VolumeErrorInsufficientCapacity,
+				Message: `zfs create on "tank/pvc-1": cannot create 'tank/pvc-1': out of space`,
+			},
+		},
+		{
+			name: "wrapped zfs out of space",
+			err:  fmt.Errorf("clone: %w", NewZFSError("zfs clone", "tank/pvc-1", exitErr, []byte("cannot create 'tank/pvc-1': out of space"))),
+			want: &apis.VolumeError{
+				Code:    apis.VolumeErrorInsufficientCapacity,
+				Message: `clone: zfs clone on "tank/pvc-1": cannot create 'tank/pvc-1': out of space`,
+			},
+		},
+		{
+			name: "other zfs error",
+			err:  NewZFSError("zfs create", "tank/pvc-1", exitErr, []byte("cannot create 'tank/pvc-1': no such pool 'tank'")),
+			want: &apis.VolumeError{
+				Code:    apis.VolumeErrorInternal,
+				Message: `zfs create on "tank/pvc-1": cannot create 'tank/pvc-1': no such pool 'tank'`,
+			},
+		},
+		{
+			name: "not a zfs error",
+			err:  errors.New("out of space"),
+			want: &apis.VolumeError{
+				Code:    apis.VolumeErrorInternal,
+				Message: "out of space",
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := newVolumeError(tt.err)
+			if (got == nil) != (tt.want == nil) || (got != nil && *got != *tt.want) {
+				t.Errorf("newVolumeError() = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestVolCreationFailedError checks that the error returned for a volume
-// which failed on its node carries the cause the node recorded, and that a
+// which failed on its node carries the cause the node recorded, with
+// ResourceExhausted when the volume did not fit in the pool, and that a
 // volume failed by a node agent which records no cause is still reported.
 func TestVolCreationFailedError(t *testing.T) {
 	tests := []struct {
-		name    string
-		volErr  *apis.VolumeError
-		wantMsg string
+		name     string
+		volErr   *apis.VolumeError
+		wantCode codes.Code
+		wantMsg  string
 	}{
 		{
-			name:    "cause recorded by the node",
-			volErr:  &apis.VolumeError{Message: `zfs create on "tank/pvc-1": cannot create 'tank/pvc-1': out of space`},
-			wantMsg: `volume pvc-1 creation failed on node node-1: zfs create on "tank/pvc-1": cannot create 'tank/pvc-1': out of space`,
+			name: "out of space recorded by the node",
+			volErr: &apis.VolumeError{
+				Code:    apis.VolumeErrorInsufficientCapacity,
+				Message: `zfs create on "tank/pvc-1": cannot create 'tank/pvc-1': out of space`,
+			},
+			wantCode: codes.ResourceExhausted,
+			wantMsg:  `volume pvc-1 creation failed on node node-1: zfs create on "tank/pvc-1": cannot create 'tank/pvc-1': out of space`,
 		},
 		{
-			name:    "no cause recorded",
-			wantMsg: "volume pvc-1 creation failed on node node-1",
+			name: "other cause recorded by the node",
+			volErr: &apis.VolumeError{
+				Code:    apis.VolumeErrorInternal,
+				Message: `zfs create on "tank/pvc-1": cannot create 'tank/pvc-1': no such pool 'tank'`,
+			},
+			wantCode: codes.Internal,
+			wantMsg:  `volume pvc-1 creation failed on node node-1: zfs create on "tank/pvc-1": cannot create 'tank/pvc-1': no such pool 'tank'`,
 		},
 		{
-			name:    "empty cause",
-			volErr:  &apis.VolumeError{},
-			wantMsg: "volume pvc-1 creation failed on node node-1",
+			name:     "cause without a code",
+			volErr:   &apis.VolumeError{Message: "zfs create failed"},
+			wantCode: codes.Internal,
+			wantMsg:  "volume pvc-1 creation failed on node node-1: zfs create failed",
+		},
+		{
+			name:     "no cause recorded",
+			wantCode: codes.Internal,
+			wantMsg:  "volume pvc-1 creation failed on node node-1",
+		},
+		{
+			name:     "empty cause",
+			volErr:   &apis.VolumeError{},
+			wantCode: codes.Internal,
+			wantMsg:  "volume pvc-1 creation failed on node node-1",
 		},
 	}
 	for _, tt := range tests {
@@ -75,8 +156,8 @@ func TestVolCreationFailedError(t *testing.T) {
 				Status:     apis.VolStatus{State: ZFSStatusFailed, Error: tt.volErr},
 			}
 			st := status.Convert(volCreationFailedError(vol))
-			if st.Code() != codes.Internal {
-				t.Errorf("code = %v, want %v", st.Code(), codes.Internal)
+			if st.Code() != tt.wantCode {
+				t.Errorf("code = %v, want %v", st.Code(), tt.wantCode)
 			}
 			if st.Message() != tt.wantMsg {
 				t.Errorf("message = %q, want %q", st.Message(), tt.wantMsg)

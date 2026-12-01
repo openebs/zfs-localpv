@@ -434,7 +434,20 @@ func CreateZFSVolume(ctx context.Context, req *csi.CreateVolumeRequest) (*zfsapi
 		zfs.DeleteVolume(volName) // ignore error
 	}
 
-	return nil, status.Errorf(codes.Internal,
+	return nil, provisionFailedError(prfList, err)
+}
+
+// provisionFailedError returns the error for a volume which could not be
+// created on any of the nodes, err being the error of the last node tried.
+// It is Internal, unless that node did not have the space for the volume:
+// ResourceExhausted is kept then, so that external-provisioner reschedules the
+// volume rather than retrying the same node.
+func provisionFailedError(prfList []string, err error) error {
+	code := codes.Internal
+	if status.Code(err) == codes.ResourceExhausted {
+		code = codes.ResourceExhausted
+	}
+	return status.Errorf(code,
 		"not able to provision the volume, nodes %v, err : %s", prfList, err.Error())
 }
 

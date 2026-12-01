@@ -195,12 +195,8 @@ func (b *Builder) WithVolumeStatus(status string) *Builder {
 
 // WithVolumeError sets the error that failed the creation of the ZFSVolume,
 // a nil error clears it
-func (b *Builder) WithVolumeError(err error) *Builder {
-	if err == nil {
-		b.volume.Object.Status.Error = nil
-		return b
-	}
-	b.volume.Object.Status.Error = &apis.VolumeError{Message: err.Error()}
+func (b *Builder) WithVolumeError(volErr *apis.VolumeError) *Builder {
+	b.volume.Object.Status.Error = volErr
 	return b
 }
 

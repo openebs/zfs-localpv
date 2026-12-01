@@ -229,10 +229,29 @@ type VolStatus struct {
 
 // VolumeError specifies the error that failed the volume creation.
 type VolumeError struct {
+	// Code is the class of the error, from which the controller picks the
+	// gRPC code CreateVolume fails with. "InsufficientCapacity" means that
+	// the pool did not have the space for the volume, "Internal" is any
+	// other error.
+	Code VolumeErrorCode `json:"code,omitempty"`
+
 	// Message is the error reported by the node, such as the output of the
 	// zfs command that failed.
 	Message string `json:"message,omitempty"`
 }
+
+// VolumeErrorCode is the class of the error that failed the volume creation.
+type VolumeErrorCode string
+
+// Codes written in the status error of ZFSVolume objects.
+const (
+	// VolumeErrorInternal is any error which is not classified further.
+	VolumeErrorInternal VolumeErrorCode = "Internal"
+
+	// VolumeErrorInsufficientCapacity means that the pool, or a dataset
+	// quota the volume falls under, did not have the space for the volume.
+	VolumeErrorInsufficientCapacity VolumeErrorCode = "InsufficientCapacity"
+)
 
 // Validate checks that the VolumeInfo is valid, namely that:
 //   - UserProperties conform to the requirements in zfsprops(7)
