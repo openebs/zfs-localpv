@@ -17,6 +17,7 @@ limitations under the License.
 package driver
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -85,6 +86,28 @@ func TestVerifyExpandCapacity(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			err := verifyExpandCapacity(pools, test.vol, test.additional)
 			assert.Equal(t, test.code, status.Code(err))
+		})
+	}
+}
+
+func TestProvisionFailedError(t *testing.T) {
+	nodes := []string{"node-1"}
+
+	tests := map[string]struct {
+		err  error
+		code codes.Code
+	}{
+		"node out of space":       {err: status.Error(codes.ResourceExhausted, "volume pvc-1 creation failed on node node-1: out of space"), code: codes.ResourceExhausted},
+		"node failed otherwise":   {err: status.Error(codes.Internal, "volume pvc-1 creation failed on node node-1"), code: codes.Internal},
+		"creation timed out":      {err: status.Error(codes.DeadlineExceeded, "volume pvc-1 creation timed out"), code: codes.Internal},
+		"not a grpc status error": {err: errors.New("no node id for node-1"), code: codes.Internal},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			st := status.Convert(provisionFailedError(nodes, test.err))
+			assert.Equal(t, test.code, st.Code())
+			assert.Equal(t, "not able to provision the volume, nodes [node-1], err : "+test.err.Error(), st.Message())
 		})
 	}
 }

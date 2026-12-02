@@ -16,9 +16,11 @@ package zfs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	k8sapi "github.com/openebs/lib-csi/pkg/client/k8s"
@@ -136,6 +138,48 @@ func GetNodeID(nodename string) (string, error) {
 	return nodeid, nil
 }
 
+// zfsOutOfSpace is what zfs reports when a pool, or a dataset quota, has no
+// room left (ENOSPC or EDQUOT)
+const zfsOutOfSpace = "out of space"
+
+// newVolumeError returns the error the node records in the status of a volume
+// whose creation failed, nil when there is no error. A zfs command which ran
+// out of space is classified as InsufficientCapacity, any other error as
+// Internal, and the message is kept verbatim.
+func newVolumeError(err error) *apis.VolumeError {
+	if err == nil {
+		return nil
+	}
+	volErr := &apis.VolumeError{
+		Code:    apis.VolumeErrorInternal,
+		Message: err.Error(),
+	}
+	var zerr *Error
+	if errors.As(err, &zerr) && strings.Contains(zerr.Stderr, zfsOutOfSpace) {
+		volErr.Code = apis.VolumeErrorInsufficientCapacity
+	}
+	return volErr
+}
+
+// volCreationFailedError returns the error for a volume whose creation failed
+// on its node, with the cause the node recorded in the volume status, so that
+// it reaches the PVC events instead of only the node agent logs. A volume
+// which did not fit in the pool fails with ResourceExhausted, so that
+// external-provisioner can reschedule it to another node.
+func volCreationFailedError(vol *apis.ZFSVolume) error {
+	code := codes.Internal
+	msg := fmt.Sprintf("volume %s creation failed on node %s", vol.Name, vol.Spec.OwnerNodeID)
+	if volErr := vol.Status.Error; volErr != nil {
+		if volErr.Code == apis.VolumeErrorInsufficientCapacity {
+			code = codes.ResourceExhausted
+		}
+		if volErr.Message != "" {
+			msg += ": " + volErr.Message
+		}
+	}
+	return status.Error(code, msg)
+}
+
 func checkVolCreation(ctx context.Context, volname string) (bool, error) {
 	timeout := time.NewTimer(10 * time.Second)
 	defer timeout.Stop()
@@ -159,8 +203,7 @@ func checkVolCreation(ctx context.Context, volname string) (bool, error) {
 			case ZFSStatusReady:
 				return false, nil
 			case ZFSStatusFailed:
-				return false, status.Errorf(codes.Internal,
-					"volume %s creation failed on node %s", volname, vol.Spec.OwnerNodeID)
+				return false, volCreationFailedError(vol)
 			}
 
 			klog.Infof("zfs: waiting for volume %s/%s to be created on nodeid %s",
@@ -292,8 +335,10 @@ func GetZFSVolumeState(volID string) (string, string, error) {
 	return vol.Spec.OwnerNodeID, vol.Status.State, nil
 }
 
-// UpdateZvolInfo updates ZFSVolume CR with node id and finalizer
-func UpdateZvolInfo(vol *apis.ZFSVolume, status string) error {
+// UpdateZvolInfo updates ZFSVolume CR with node id and finalizer. createErr
+// is the error that failed the volume creation, recorded in the status so
+// that the controller can report it, and nil once the volume is created.
+func UpdateZvolInfo(vol *apis.ZFSVolume, status string, createErr error) error {
 	finalizers := []string{}
 	labels := map[string]string{ZFSNodeKey: NodeID}
 
@@ -305,6 +350,7 @@ func UpdateZvolInfo(vol *apis.ZFSVolume, status string) error {
 	newVol, err := volbuilder.BuildFrom(vol).
 		WithFinalizer(finalizers).
 		WithVolumeStatus(status).
+		WithVolumeError(newVolumeError(createErr)).
 		WithLabels(labels).Build()
 
 	if err != nil {
