@@ -70,10 +70,28 @@ jobs:
         with:
           context: .
           file: ./buildscripts/zfs-driver/Dockerfile.buildx
-          push: false
           sbom: true
           provenance: mode=max
           platforms: linux/amd64, linux/arm64
+          # Not pushed: exported for the preflight checks.
+          outputs: type=oci,dest=${{ runner.temp }}/zfs-driver.tar
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zfs-driver-image
+          path: ${{ runner.temp }}/zfs-driver.tar
+          retention-days: 1
+
+  openshift-preflight:
+    runs-on: ubuntu-latest
+    needs: ["csi-driver"]
+    steps:
+      - uses: openebs/linux-utils/.github/actions/openshift-preflight@97371518f9997785298deb06c1425d1ced6186f0 # develop
+        with:
+          image-artifact: zfs-driver-image
+          image: ${{ runner.temp }}/zfs-driver.tar
+          platforms: linux/amd64
+          allowed-failures: RunAsNonRoot
 
   ci:
     if: ${{ success() || needs.preconditions.outputs.run == 'false' }}
@@ -82,6 +100,7 @@ jobs:
       - lint
       - tests
       - csi-driver
+      - openshift-preflight
     runs-on: ubuntu-latest
     steps:
       - name: CI succeeded

@@ -221,6 +221,12 @@ zfs-driver-image: zfs-driver
 	cd buildscripts/${CSI_DRIVER} && docker build -t ${IMAGE_ORG}/${CSI_DRIVER}:${IMAGE_TAG} ${DBUILD_ARGS} . && docker tag ${IMAGE_ORG}/${CSI_DRIVER}:${IMAGE_TAG} quay.io/${IMAGE_ORG}/${CSI_DRIVER}:${IMAGE_TAG}
 	@rm buildscripts/${CSI_DRIVER}/${CSI_DRIVER} buildscripts/${CSI_DRIVER}/LICENSE
 
+# Red Hat container certification checks on the zfs-driver-image build, with linux-utils' openshift-preflight.sh from shell.nix.
+# RunAsNonRoot is allowed to fail as the node plugin must run as root.
+.PHONY: openshift-preflight
+openshift-preflight: zfs-driver-image
+	OPENSHIFT_PREFLIGHT_ALLOWED_FAILURES=RunAsNonRoot openshift-preflight.sh docker-daemon:${IMAGE_ORG}/${CSI_DRIVER}:${IMAGE_TAG}
+
 .PHONY: image-tag
 image-tag:
 	@echo ${IMAGE_TAG}
