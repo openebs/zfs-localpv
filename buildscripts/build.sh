@@ -84,7 +84,8 @@ fi
 # GOFIPS140 embeds the CMVP-validated Go Cryptographic Module (#5247) and enables FIPS mode by default.
 # When changing it, also update goModuleCMVP in cmd/main.go.
 env GOOS="$GOOS" GOARCH="$GOARCH" CGO_ENABLED=0 GOFIPS140=v1.0.0 go build -mod=mod -ldflags \
-    "-X github.com/openebs/zfs-localpv/v2/pkg/version.GitCommit=${GIT_COMMIT} \
+    "-s -w \
+    -X github.com/openebs/zfs-localpv/v2/pkg/version.GitCommit=${GIT_COMMIT} \
     -X main.CtlName='${CTLNAME}' \
     -X github.com/openebs/zfs-localpv/v2/pkg/version.Version=${VERSION} \
     -X github.com/openebs/zfs-localpv/v2/pkg/version.VersionMeta=${VERSION_META}"\
