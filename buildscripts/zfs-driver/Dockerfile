@@ -35,9 +35,22 @@ COPY --from=build /delta /
 ARG DBUILD_DATE
 ARG DBUILD_REPO_URL
 ARG DBUILD_SITE_URL
+ARG IMAGE_TAG
 
+COPY LICENSE /licenses/
 COPY zfs-driver /usr/local/bin/
 
+# Labels required by Red Hat (OpenShift) container certification.
+LABEL name="openebs/zfs-driver" \
+      vendor="OpenEBS" \
+      maintainer="OpenEBS Maintainers" \
+      version="${IMAGE_TAG:-develop}" \
+      release="${IMAGE_TAG:-develop}" \
+      summary="OpenEBS ZFS LocalPV CSI Driver" \
+      description="CSI driver that provisions local persistent volumes from ZFS pools" \
+      url="${DBUILD_SITE_URL}" \
+      io.k8s.display-name="OpenEBS ZFS LocalPV Driver" \
+      io.k8s.description="CSI driver that provisions local persistent volumes from ZFS pools"
 LABEL org.label-schema.name="zfs-driver"
 LABEL org.label-schema.description="OpenEBS ZFS LocalPV Driver"
 LABEL org.label-schema.schema-version="1.0"

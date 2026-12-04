@@ -89,6 +89,7 @@ jobs:
             DBUILD_DATE=${{ steps.date.outputs.DATE }}
             DBUILD_REPO_URL=https://github.com/openebs/zfs-localpv
             DBUILD_SITE_URL=https://openebs.io
+            IMAGE_TAG=${{ env.IMAGE_TAG }}
 
   release-chart:
     runs-on: ubuntu-24.04
