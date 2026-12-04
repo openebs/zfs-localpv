@@ -17,10 +17,12 @@ limitations under the License.
 package main
 
 import (
+	"crypto/fips140"
 	"flag"
 	"fmt"
 	"log"
 	"os"
+	"runtime/debug"
 
 	config "github.com/openebs/zfs-localpv/v2/pkg/config"
 	"github.com/openebs/zfs-localpv/v2/pkg/driver"
@@ -42,6 +44,7 @@ func main() {
 	klog.InitFlags(nil)
 	_ = flag.CommandLine.Parse([]string{})
 	var config = config.Default()
+	var showFIPS bool
 
 	cmd := &cobra.Command{
 		Use:   "zfs-driver",
@@ -49,9 +52,17 @@ func main() {
 		Long: `provisions and deprovisions the volume
 		    on the node which has zfs pool configured.`,
 		Run: func(cmd *cobra.Command, args []string) {
+			if showFIPS {
+				printFIPS()
+				return
+			}
 			run(config)
 		},
 	}
+
+	cmd.Flags().BoolVar(
+		&showFIPS, "fips", false, "Displays the Go FIPS 140-3 mode and Cryptographic Module, and exits",
+	)
 
 	cmd.Flags().AddGoFlagSet(flag.CommandLine)
 
@@ -88,12 +99,36 @@ func main() {
 	}
 }
 
+// goFIPS140 returns the GOFIPS140 build setting, which uniquely identifies the frozen Go Cryptographic Module the
+// driver was built with.
+func goFIPS140() string {
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, s := range info.Settings {
+			if s.Key == "GOFIPS140" {
+				return s.Value
+			}
+		}
+	}
+	return "not set"
+}
+
+// printFIPS prints the Go FIPS 140-3 mode, and the Go Cryptographic Module the driver was built with.
+func printFIPS() {
+	fmt.Printf("FIPS 140-3 mode:         %t\n", fips140.Enabled())
+	fmt.Printf("FIPS 140-3 enforced:     %t\n", fips140.Enforced())
+	fmt.Printf("Go Cryptographic Module: %s (GOFIPS140=%s)\n", fips140.Version(), goFIPS140())
+}
+
 func run(config *config.Config) {
 	if config.Version == "" {
 		config.Version = version.Current()
 	}
 
 	klog.Infof("ZFS Driver Version :- %s - commit :- %s", version.Current(), version.GetGitCommit())
+	klog.Infof(
+		"FIPS 140-3 mode: %t, enforced: %t, Go Cryptographic Module: %s (GOFIPS140=%s)",
+		fips140.Enabled(), fips140.Enforced(), fips140.Version(), goFIPS140(),
+	)
 	klog.Infof(
 		"DriverName: %s Plugin: %s EndPoint: %s Node Name: %s",
 		config.DriverName,
