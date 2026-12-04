@@ -221,6 +221,11 @@ zfs-driver-image: zfs-driver
 	cd buildscripts/${CSI_DRIVER} && docker build -t ${IMAGE_ORG}/${CSI_DRIVER}:${IMAGE_TAG} ${DBUILD_ARGS} . && docker tag ${IMAGE_ORG}/${CSI_DRIVER}:${IMAGE_TAG} quay.io/${IMAGE_ORG}/${CSI_DRIVER}:${IMAGE_TAG}
 	@rm buildscripts/${CSI_DRIVER}/${CSI_DRIVER} buildscripts/${CSI_DRIVER}/LICENSE
 
+# Red Hat container certification checks on the zfs-driver-image build.
+.PHONY: preflight
+preflight: zfs-driver-image
+	./buildscripts/preflight.sh docker-daemon:${IMAGE_ORG}/${CSI_DRIVER}:${IMAGE_TAG}
+
 .PHONY: image-tag
 image-tag:
 	@echo ${IMAGE_TAG}
