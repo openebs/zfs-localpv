@@ -52,6 +52,10 @@ unaffected.
 with the same device now succeeds without a second bind mount. The stacked
 mount used to stay behind after `NodeUnpublishVolume`. A target mounted with a
 different device fails the request.
+ - `NodeUnpublishVolume` now fails when the target path cannot be removed after
+the unmount, instead of reporting success. Kubelet retries the call only on an
+error, so the stale target used to be left on the node and break the next
+`NodePublishVolume` for that path.
  - Cloning or restoring outside the pool the StorageClass declares now fails
 with `InvalidArgument` rather than `Internal`. A clone lives in the pool of its
 source and that pool never changes, so the combination cannot become valid.

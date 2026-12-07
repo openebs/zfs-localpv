@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	apis "github.com/openebs/zfs-localpv/v2/pkg/apis/openebs.io/zfs/v1"
 	"k8s.io/mount-utils"
 )
 
@@ -103,5 +104,65 @@ func TestMountBlockOtherDevice(t *testing.T) {
 	}
 	if got := mounter.GetLog(); len(got) != 1 {
 		t.Errorf("expected only the mount of volume A, got %v", got)
+	}
+}
+
+// TestUmountVolumeTargetNotRemoved checks that unpublishing a volume whose
+// target path survives the unmount reports the failure instead of success.
+func TestUmountVolumeTargetNotRemoved(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(base, "pvc-1")
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Content left under the target keeps it from being removed, the way a
+	// file written while the volume was not mounted does on a node.
+	if err := os.WriteFile(filepath.Join(target, "shadowed"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	device := newFakeDevice(t, "zd0")
+	mounter := mount.NewFakeMounter([]mount.MountPoint{{Device: device, Path: target}})
+	vol := &apis.ZFSVolume{}
+	vol.Name = "pvc-1"
+
+	if err := umountVolume(mounter, vol, target); err == nil {
+		t.Error("expected an error when the target path could not be removed")
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Fatalf("target path is expected to be left behind: %v", err)
+	}
+}
+
+// TestUmountVolumeRemovesTarget checks the ordinary unpublish: the volume is
+// unmounted and its target path is gone.
+func TestUmountVolumeRemovesTarget(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(base, "pvc-1")
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	device := newFakeDevice(t, "zd0")
+	mounter := mount.NewFakeMounter([]mount.MountPoint{{Device: device, Path: target}})
+	vol := &apis.ZFSVolume{}
+	vol.Name = "pvc-1"
+
+	if err := umountVolume(mounter, vol, target); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Errorf("target path %s should have been removed, stat err: %v", target, err)
+	}
+	if mounts, err := mounter.List(); err != nil {
+		t.Fatalf("list mounts: %v", err)
+	} else if len(mounts) != 0 {
+		t.Errorf("expected no mounts left, got %v", mounts)
 	}
 }

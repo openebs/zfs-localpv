@@ -85,6 +85,12 @@ func UmountVolume(vol *apis.ZFSVolume, targetPath string,
 ) error {
 	mounter := &mount.SafeFormatAndMount{Interface: mount.New(""), Exec: utilexec.New()}
 
+	return umountVolume(mounter, vol, targetPath)
+}
+
+// umountVolume unmounts targetPath and removes it. It takes the mounter so
+// that it can be driven with mount.NewFakeMounter in the tests.
+func umountVolume(mounter mount.Interface, vol *apis.ZFSVolume, targetPath string) error {
 	dev, ref, err := mount.GetDeviceNameFromMount(mounter, targetPath)
 	if err != nil {
 		klog.Errorf(
@@ -133,8 +139,12 @@ func UmountVolume(vol *apis.ZFSVolume, targetPath string,
 		)
 	}
 
-	if err := os.Remove(targetPath); err != nil {
+	// Removing the target path is part of the unpublish, so a failure has to
+	// reach the caller: kubelet only retries NodeUnpublishVolume on an error,
+	// and a target left behind breaks the next NodePublishVolume.
+	if err := mount.CleanupMountPoint(targetPath, mounter, false); err != nil {
 		klog.Errorf("zfspv: failed to remove mount path vol %s err : %v", vol.Name, err)
+		return err
 	}
 
 	klog.Infof("umount done %s path %v", vol.Name, targetPath)
