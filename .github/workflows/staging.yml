@@ -20,6 +20,7 @@ jobs:
   tests:
     needs: ["lint"]
     permissions:
+      actions: read
       contents: read
       id-token: write
     uses: ./.github/workflows/tests.yml
@@ -80,16 +81,25 @@ jobs:
         with:
           context: .
           file: ./buildscripts/zfs-driver/Dockerfile.buildx
-          push: true
           sbom: true
           provenance: mode=max
           platforms: linux/amd64,linux/arm64
           tags: ${{ steps.docker_meta.outputs.tags }}
+          # Push, and also export the same build for the BDD tests to run.
+          outputs: |
+            type=registry
+            type=oci,dest=${{ runner.temp }}/zfs-driver.tar
           build-args: |
             DBUILD_DATE=${{ steps.date.outputs.DATE }}
             DBUILD_REPO_URL=https://github.com/openebs/zfs-localpv
             DBUILD_SITE_URL=https://openebs.io
             IMAGE_TAG=${{ env.IMAGE_TAG }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zfs-driver-image
+          path: ${{ runner.temp }}/zfs-driver.tar
+          retention-days: 1
 
   release-chart:
     runs-on: ubuntu-24.04
