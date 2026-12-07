@@ -193,6 +193,13 @@ func (b *Builder) WithVolumeStatus(status string) *Builder {
 	return b
 }
 
+// WithVolumeError sets the error that failed the creation of the ZFSVolume,
+// a nil error clears it
+func (b *Builder) WithVolumeError(volErr *apis.VolumeError) *Builder {
+	b.volume.Object.Status.Error = volErr
+	return b
+}
+
 // WithFsType sets filesystem for the ZFSVolume
 func (b *Builder) WithFsType(fstype string) *Builder {
 	b.volume.Object.Spec.FsType = fstype
