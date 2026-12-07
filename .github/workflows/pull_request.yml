@@ -42,6 +42,7 @@ jobs:
     needs: ["preconditions", "lint"]
     if: needs.preconditions.outputs.run == 'true'
     permissions:
+      actions: read
       contents: read
       id-token: write
     uses: ./.github/workflows/tests.yml
@@ -73,7 +74,7 @@ jobs:
           sbom: true
           provenance: mode=max
           platforms: linux/amd64, linux/arm64
-          # Not pushed: exported for the preflight checks.
+          # Not pushed: exported for the BDD tests and preflight checks.
           outputs: type=oci,dest=${{ runner.temp }}/zfs-driver.tar
 
       - uses: actions/upload-artifact@v7
