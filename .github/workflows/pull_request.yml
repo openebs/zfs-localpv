@@ -74,7 +74,7 @@ jobs:
           sbom: true
           provenance: mode=max
           platforms: linux/amd64, linux/arm64
-          # Not pushed: exported for the BDD tests and preflight checks.
+          # Not pushed: exported for the BDD tests, and the preflight and FIPS checks.
           outputs: type=oci,dest=${{ runner.temp }}/zfs-driver.tar
 
       - uses: actions/upload-artifact@v7
@@ -94,6 +94,16 @@ jobs:
           platforms: linux/amd64
           allowed-failures: RunAsNonRoot
 
+  fips-check:
+    runs-on: ubuntu-latest
+    needs: ["csi-driver"]
+    steps:
+      - uses: openebs/linux-utils/.github/actions/fips-check@97371518f9997785298deb06c1425d1ced6186f0 # develop
+        with:
+          image-artifact: zfs-driver-image
+          image: ${{ runner.temp }}/zfs-driver.tar
+          go-binaries: /usr/local/bin/zfs-driver
+
   ci:
     if: ${{ success() || needs.preconditions.outputs.run == 'false' }}
     needs:
@@ -102,6 +112,7 @@ jobs:
       - tests
       - csi-driver
       - openshift-preflight
+      - fips-check
     runs-on: ubuntu-latest
     steps:
       - name: CI succeeded

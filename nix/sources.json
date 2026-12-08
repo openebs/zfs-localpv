@@ -5,10 +5,10 @@
         "homepage": "https://docs.openebs.io",
         "owner": "openebs",
         "repo": "linux-utils",
-        "rev": "ae966393ee1b89d578c03e5c768ae93f74598c6f",
-        "sha256": "1g8ywfk8kng97s5s26n8a3bcjg0cpjsac9plq93wipm0zypw47aj",
+        "rev": "97371518f9997785298deb06c1425d1ced6186f0",
+        "sha256": "14kvq4phmqsl1na8hza0fpk67q52885572grrrpji9a98piw6nnp",
         "type": "tarball",
-        "url": "https://github.com/openebs/linux-utils/archive/ae966393ee1b89d578c03e5c768ae93f74598c6f.tar.gz",
+        "url": "https://github.com/openebs/linux-utils/archive/97371518f9997785298deb06c1425d1ced6186f0.tar.gz",
         "url_template": "https://github.com/<owner>/<repo>/archive/<rev>.tar.gz"
     },
     "nixpkgs": {
