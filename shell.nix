@@ -2,10 +2,11 @@ let
   sources = import ./nix/sources.nix;
   pkgs = import sources.nixpkgs { };
   openshift-preflight = import "${sources.linux-utils}/nix/openshift-preflight.nix" { inherit pkgs; };
+  fips-check = import "${sources.linux-utils}/nix/fips-check.nix" { inherit pkgs; };
 in
 pkgs.mkShell {
   name = "zfs-shell";
-  buildInputs = openshift-preflight.buildInputs ++ (with pkgs; [
+  buildInputs = openshift-preflight.buildInputs ++ fips-check.buildInputs ++ (with pkgs; [
     chart-testing
     git
     go_1_24

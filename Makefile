@@ -227,6 +227,11 @@ zfs-driver-image: zfs-driver
 openshift-preflight: zfs-driver-image
 	OPENSHIFT_PREFLIGHT_ALLOWED_FAILURES=RunAsNonRoot openshift-preflight.sh docker-daemon:${IMAGE_ORG}/${CSI_DRIVER}:${IMAGE_TAG}
 
+# FIPS 140-3 checks on the zfs-driver-image build, with linux-utils' fips-check.sh from shell.nix.
+.PHONY: fips-check
+fips-check: zfs-driver-image
+	FIPS_CHECK_GO_BINARIES=/usr/local/bin/${CSI_DRIVER} fips-check.sh ${IMAGE_ORG}/${CSI_DRIVER}:${IMAGE_TAG}
+
 .PHONY: image-tag
 image-tag:
 	@echo ${IMAGE_TAG}

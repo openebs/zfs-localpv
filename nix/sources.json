@@ -1,14 +1,14 @@
 {
     "linux-utils": {
-        "branch": "develop",
+        "branch": "fips-check",
         "description": "OpenEBS apline based docker images with linux utilities used for launching helper jobs. ",
         "homepage": "https://docs.openebs.io",
         "owner": "openebs",
         "repo": "linux-utils",
-        "rev": "ae966393ee1b89d578c03e5c768ae93f74598c6f",
-        "sha256": "1g8ywfk8kng97s5s26n8a3bcjg0cpjsac9plq93wipm0zypw47aj",
+        "rev": "8cb64b48718151d89fb35db0d8ac9c747440c713",
+        "sha256": "0wy8pydffhk6bmy5wa9m9hff1lr8y6yaay5s97sp7jgyic2bjm3c",
         "type": "tarball",
-        "url": "https://github.com/openebs/linux-utils/archive/ae966393ee1b89d578c03e5c768ae93f74598c6f.tar.gz",
+        "url": "https://github.com/openebs/linux-utils/archive/8cb64b48718151d89fb35db0d8ac9c747440c713.tar.gz",
         "url_template": "https://github.com/<owner>/<repo>/archive/<rev>.tar.gz"
     },
     "nixpkgs": {
