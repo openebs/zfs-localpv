@@ -107,6 +107,7 @@ spec:
                   fieldPath: metadata.namespace
             - name: ALLOWED_TOPOLOGIES
               value: "{{ .Values.zfsNode.allowedTopologyKeys }}"
+            {{- include "zfslocalpv.zfsPlugin.fipsEnv" . | nindent 12 }}
           volumeMounts:
             - name: plugin-dir
               mountPath: /plugin

@@ -167,6 +167,7 @@ spec:
             {{- end }}
             - name: OPENEBS_IO_ENABLE_BACKUP_GC
               value: "{{ .Values.backupGC.enabled }}"
+            {{- include "zfslocalpv.zfsPlugin.fipsEnv" . | nindent 12 }}
           args :
             {{- with include "zfslocalpv.common.logLevel" (dict "component" .Values.zfsController "commonLevel" .Values.logLevel) }}
             - "--v={{ . }}"

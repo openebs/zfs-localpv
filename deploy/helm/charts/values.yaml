@@ -12,6 +12,12 @@ global:
   analytics:
     # Global override for analytics
     enabled:
+  security:
+    fips:
+      # Global override for security.fips.enabled
+      enabled:
+      # Global override for security.fips.enforced
+      enforced:
   # Global override for kubelet directory
   # This can be configured to run on various different k8s distributions like
   # microk8s where kubelet dir is different
@@ -219,6 +225,17 @@ serviceAccount:
 analytics:
   enabled: true
   installerType: "zfs-localpv-helm"
+
+security:
+  fips:
+    # -- Run the zfs-localpv driver in FIPS mode, ensuring only FIPS-compliant cryptography is used
+    # (GODEBUG=fips140=on and OpenSSL with only its FIPS provider, else GODEBUG=fips140=off and OPENSSL_CONF
+    # pointing to the stock OpenSSL config). In FIPS mode its TLS connections, e.g. to the Kubernetes API
+    # server, only negotiate FIPS-approved versions, cipher suites and curves.
+    enabled: false
+    # -- With enabled, enforce FIPS mode: GODEBUG=fips140=only instead of on, so non-approved Go cryptography returns
+    # errors or panics instead of being allowed.
+    enforced: false
 
 backupGC:
   enabled: false
