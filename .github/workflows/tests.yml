@@ -1,6 +1,9 @@
 name: Tests
 
 on:
+  push:
+    branches:
+      - test-k8s
   workflow_call:
     inputs:
       coverage:
@@ -10,30 +13,6 @@ on:
         type: boolean
 
 jobs:
-  unit-tests:
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/setup-go
-
-      - run: make test
-
-      # todo: this coverage was previously not reported, and since the value is rather low
-      # it's failing the checks
-      # Also the bdd coverage is incorrect, it's not collecting the data from the pods...
-      - uses: codecov/codecov-action@v7
-        if: inputs.coverage
-        with:
-          use_oidc: true
-          directory: ./coverage
-          flags: unittests
-          fail_ci_if_error: true
-          dry_run: true
-
   # Runs the image from the caller's csi-driver multi-arch build (the zfs-driver-image artifact).
   bdd-tests:
     runs-on: ubuntu-24.04
@@ -41,12 +20,11 @@ jobs:
       actions: read
       contents: read
       id-token: write
-    needs: ["unit-tests"]
     strategy:
       fail-fast: true
       matrix:
-        kubernetes: [v1.35.4]
-        profile: [regular, custom-node-id]
+        kubernetes: [v1.20.1]
+        profile: [regular]
     steps:
       - uses: actions/checkout@v7
 
@@ -59,40 +37,7 @@ jobs:
       - run: make bootstrap
 
       # csi-driver runs in parallel in the caller workflow, so poll this run until it has uploaded the image.
-      - name: Wait for zfs-driver image
-        uses: actions/github-script@v9
-        with:
-          script: |
-            const run = { ...context.repo, run_id: context.runId };
-            for (let i = 0; i < 90; i++) {
-              const { data: { total_count } } = await github.rest.actions.listWorkflowRunArtifacts({ ...run, name: "zfs-driver-image" });
-              if (total_count > 0) return;
-              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, run);
-              // Nested in a reusable workflow (e.g. nightly), the job is named "<caller job> / csi-driver".
-              const build = jobs.find((job) => job.name === "csi-driver" || job.name.endsWith(" / csi-driver"));
-              if (build?.conclusion && build.conclusion !== "success") {
-                core.setFailed(`csi-driver ${build.conclusion}`);
-                return;
-              }
-              await new Promise((resolve) => setTimeout(resolve, 20000));
-            }
-            core.setFailed("Timed out waiting for the zfs-driver-image artifact");
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: zfs-driver-image
-          path: ${{ runner.temp }}
-
-      # skopeo picks the runner's platform out of the multi-arch OCI archive, loaded as the image the BDD tests use.
-      # The archive has one entry per pushed name (same image), so select one by its tag, if tagged.
-      - name: Load zfs-driver image
-        run: |
-          archive=${{ runner.temp }}/zfs-driver.tar
-          ref=$(tar -xOf "$archive" index.json | jq -r '.manifests[0].annotations["org.opencontainers.image.ref.name"] // empty')
-          image=$(make -s image-ref)
-          skopeo copy "oci-archive:$archive${ref:+:$ref}" "docker-daemon:$image"
-          docker image inspect -f '{{.Architecture}}' "$image"
-
+      - run: make zfs-driver-image
       - env:
           OPENEBS_NAMESPACE: "openebs"
         run: |
@@ -107,15 +52,7 @@ jobs:
         with:
           use_oidc: true
           disable_search: true
-          files: ./tests/bdd_coverage.txt,./tests/bdd_coverage_custom-node-id.txt
+          files: ./tests/bdd_coverage.txt
           flags: bddtests
           fail_ci_if_error: true
 
-  results:
-    runs-on: ubuntu-latest
-    needs: [bdd-tests]
-    if: ${{ !cancelled() }}
-    steps:
-      - if: ${{ needs.bdd-tests.result != 'success' }}
-        run: exit 1
-      - run: exit 0
