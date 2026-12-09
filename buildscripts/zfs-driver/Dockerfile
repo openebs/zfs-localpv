@@ -29,6 +29,12 @@ RUN cp /rootfs/etc/pki/tls/openssl.cnf /rootfs/etc/pki/tls/openssl-no-fips.cnf \
 RUN --mount=from=micro,target=/micro dnf -y -q --setopt install_weak_deps=0 install rsync \
  && rsync -aH --checksum --compare-dest=/micro/ /rootfs/ /delta/
 
+# Chainguard's openssl-fips-test, to check OpenSSL's FIPS mode in the image (e.g. with linux-utils' fips-check). It
+# dlopens libcrypto, and is built on the same UBI as the image's packages, so it tests the image's glibc and OpenSSL.
+FROM registry.access.redhat.com/ubi9/ubi:9.9@sha256:e45746866f611d164042b961cd83f1093c4fdb422d9b99fcf23ff951626044f8 AS openssl-fips-test
+ADD https://github.com/chainguard-sandbox/openssl-fips-test.git#fd36cce97e189a876dfbf4a6cc2a4b581bfea967 /src
+RUN dnf -y -q install gcc make openssl-devel && make -s -C /src
+
 FROM micro
 COPY --from=build /delta /
 
@@ -38,6 +44,8 @@ ARG DBUILD_SITE_URL
 ARG IMAGE_TAG
 
 COPY LICENSE /licenses/
+COPY --from=openssl-fips-test /src/LICENSE /licenses/openssl-fips-test/
+COPY --from=openssl-fips-test /src/openssl-fips-test /usr/local/bin/
 COPY zfs-driver /usr/local/bin/
 
 # Labels required by Red Hat (OpenShift) container certification.
