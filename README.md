@@ -126,6 +126,7 @@ Check the [features](./docs/features.md) supported for each k8s version.
 - [x] [Raw Block Volume](docs/raw-block-volume.md)
 - [x] [Backup/Restore](docs/backup-restore.md)
 - [x] [Volume Encryption](docs/encryption.md)
+- [x] [FIPS 140-3](docs/fips.md)
 - [ ] Ephemeral inline volume
 
 ## Dev Activity dashboard

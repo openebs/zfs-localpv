@@ -11,6 +11,7 @@ Hat's preflight checks, run in CI and by `make openshift-preflight`.
 The chart runs it in FIPS mode only when `security.fips.enabled` is set: by
 default it sets `GODEBUG=fips140=off` and the stock OpenSSL config, as before.
 `security.fips.enforced` additionally sets `GODEBUG=fips140=only`.
+See [FIPS 140-3](docs/fips.md).
 
  - Configurable container log verbosity
 The Helm chart now accepts a common `logLevel` for the ZFS controller, node
