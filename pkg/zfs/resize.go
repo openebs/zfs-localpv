@@ -65,7 +65,7 @@ func handleVolResize(vol *apis.ZFSVolume, volumePath string) error {
 	for _, mpt := range list {
 		if mpt.Path == volumePath {
 			switch fsType {
-			case "xfs":
+			case fsTypeXFS:
 				err = ResizeXFS(volumePath)
 			case "zfs":
 				// just setting the quota is suffcient

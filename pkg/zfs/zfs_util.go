@@ -630,11 +630,11 @@ func CreateClone(vol *apis.ZFSVolume) error {
 		klog.Infof("using existing clone volume %v", volume)
 	}
 
-	if vol.Spec.FsType == "xfs" {
+	if vol.Spec.FsType == fsTypeXFS {
 		device := ZFSDevPath + volume
 		return xfs.GenerateUUID(device)
 	}
-	if vol.Spec.FsType == "btrfs" {
+	if vol.Spec.FsType == fsTypeBtrfs {
 		device := ZFSDevPath + volume
 		return btrfs.GenerateUUID(device)
 	}
@@ -1073,14 +1073,14 @@ func CreateRestore(rstr *apis.ZFSRestore) error {
 	 * need to generate a new uuid for zfs and btrfs volumes
 	 * so that we can mount it.
 	 */
-	if rstr.VolSpec.FsType == "xfs" {
+	if rstr.VolSpec.FsType == fsTypeXFS {
 		device, err := getDevice(volume)
 		if err != nil {
 			return err
 		}
 		return xfs.GenerateUUID(device)
 	}
-	if rstr.VolSpec.FsType == "btrfs" {
+	if rstr.VolSpec.FsType == fsTypeBtrfs {
 		device, err := getDevice(volume)
 		if err != nil {
 			return err
@@ -1149,13 +1149,19 @@ func reservationProperty(quotaType, capacity string) string {
 	return reservationPropertyName(quotaType) + "=" + capacity
 }
 
+// The quota types of a volume, which are also the names of their zfs properties.
+const (
+	quotaTypeQuota    = "quota"
+	quotaTypeRefquota = "refquota"
+)
+
 // reservationPropertyName returns the reservation property name based on the quota type.
 func reservationPropertyName(quotaType string) string {
 	validQuotaType := quotaProperty(quotaType)
 
 	reservationProperties := map[string]string{
-		"quota":    "reservation",
-		"refquota": "refreservation",
+		quotaTypeQuota:    "reservation",
+		quotaTypeRefquota: "refreservation",
 	}
 
 	// Return the mapped property or default to "reservation"
@@ -1165,9 +1171,9 @@ func reservationPropertyName(quotaType string) string {
 // quotaProperty ensures backwards compatibility for the quota property.
 func quotaProperty(quotaType string) string {
 	switch quotaType {
-	case "refquota":
-		return "refquota"
+	case quotaTypeRefquota:
+		return quotaTypeRefquota
 	default:
-		return "quota"
+		return quotaTypeQuota
 	}
 }
