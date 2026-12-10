@@ -40,20 +40,24 @@ jobs:
       - uses: ./.github/actions/setup-nix
         if: steps.filter.outputs.code == 'true'
         with:
-          preFetchNix: ./shell.nix
+          preFetchNix: ./nix/chart.nix
+
+      - name: Verify nixpkgs provides the go.mod Go version
+        if: steps.filter.outputs.code == 'true'
+        run: nix-instantiate --eval -E '(import ./nix/go.nix { }).go.version'
 
       - name: Check if the chart follows a valid semver version
         if: steps.filter.outputs.code == 'true' && inputs.branch-name
-        run: nix-shell --run "./scripts/validate-chart-version.sh --branch ${{ inputs.branch-name }}"
+        run: nix-shell ./nix/chart.nix --run "./scripts/validate-chart-version.sh --branch ${{ inputs.branch-name }}"
 
       - name: Check if the chart is publishable
         if: steps.filter.outputs.code == 'true' && inputs.tag
-        run: nix-shell --run "./scripts/update-chart-version.sh --tag ${{ inputs.tag }} --publish-release"
+        run: nix-shell ./nix/chart.nix --run "./scripts/update-chart-version.sh --tag ${{ inputs.tag }} --publish-release"
 
-      - run: nix-shell --run "ct lint --config ct.yaml"
+      - run: nix-shell ./nix/chart.nix --run "ct lint --config ct.yaml"
         if: steps.filter.outputs.code == 'true'
 
-      - run: nix-shell --run "make golint"
+      - run: nix-shell ./nix/go.nix --run "make golint"
         if: steps.filter.outputs.code == 'true' && inputs.branch-name
 
   validate-codegen:
