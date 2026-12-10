@@ -2876,6 +2876,10 @@ spec:
                   fieldPath: metadata.namespace
             - name: ALLOWED_TOPOLOGIES
               value: "All"
+            - name: GODEBUG
+              value: fips140=off
+            - name: OPENSSL_CONF
+              value: /etc/pki/tls/openssl-no-fips.cnf
           volumeMounts:
             - name: plugin-dir
               mountPath: /plugin
@@ -3044,6 +3048,10 @@ spec:
               value: "true"
             - name: OPENEBS_IO_ENABLE_BACKUP_GC
               value: "false"
+            - name: GODEBUG
+              value: fips140=off
+            - name: OPENSSL_CONF
+              value: /etc/pki/tls/openssl-no-fips.cnf
           args :
             - "--endpoint=$(OPENEBS_CSI_ENDPOINT)"
             - "--plugin=$(OPENEBS_CONTROLLER_DRIVER)"

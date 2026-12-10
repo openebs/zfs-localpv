@@ -1,10 +1,12 @@
 let
   sources = import ./nix/sources.nix;
   pkgs = import sources.nixpkgs { };
+  openshift-preflight = import "${sources.linux-utils}/nix/openshift-preflight.nix" { inherit pkgs; };
+  fips-check = import "${sources.linux-utils}/nix/fips-check.nix" { inherit pkgs; };
 in
 pkgs.mkShell {
   name = "zfs-shell";
-  buildInputs = with pkgs; [
+  buildInputs = openshift-preflight.buildInputs ++ fips-check.buildInputs ++ (with pkgs; [
     chart-testing
     git
     go_1_24
@@ -24,7 +26,7 @@ pkgs.mkShell {
     zfs
     crane
     nixos-shell
-  ] ++ pkgs.lib.optional (builtins.getEnv "IN_NIX_SHELL" == "pure") [ docker-client ];
+  ]) ++ pkgs.lib.optional (builtins.getEnv "IN_NIX_SHELL" == "pure") [ pkgs.docker-client ];
 
   PRE_COMMIT_ALLOW_NO_CONFIG = 1;
 

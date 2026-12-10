@@ -3,6 +3,16 @@ v2.12.0 / yyyy-mm-dd
 
 New Features and Enhancements
 
+ - FIPS 140-3 zfs-driver image on UBI 9
+The zfs-driver image is now based on Red Hat UBI 9 (ubi-micro). OpenSSL only
+loads the RHEL FIPS provider and the driver is built with the Go FIPS 140-3
+module. The image carries the OpenShift certification labels and passes Red
+Hat's preflight checks, run in CI and by `make openshift-preflight`.
+The chart runs it in FIPS mode only when `security.fips.enabled` is set: by
+default it sets `GODEBUG=fips140=off` and the stock OpenSSL config, as before.
+`security.fips.enforced` additionally sets `GODEBUG=fips140=only`.
+See [FIPS 140-3](docs/fips.md).
+
  - Configurable container log verbosity
 The Helm chart now accepts a common `logLevel` for the ZFS controller, node
 plugin and all CSI sidecars, with optional per-component overrides.

@@ -73,7 +73,7 @@ export XC_ARCH
 ARCH:=${XC_OS}_${XC_ARCH}
 export ARCH
 
-export DBUILD_ARGS=--build-arg DBUILD_DATE=${DBUILD_DATE} --build-arg DBUILD_REPO_URL=${DBUILD_REPO_URL} --build-arg DBUILD_SITE_URL=${DBUILD_SITE_URL} --build-arg BRANCH=${BRANCH} --build-arg RELEASE_TAG=${RELEASE_TAG}
+export DBUILD_ARGS=--build-arg DBUILD_DATE=${DBUILD_DATE} --build-arg DBUILD_REPO_URL=${DBUILD_REPO_URL} --build-arg DBUILD_SITE_URL=${DBUILD_SITE_URL} --build-arg BRANCH=${BRANCH} --build-arg RELEASE_TAG=${RELEASE_TAG} --build-arg IMAGE_TAG=${IMAGE_TAG}
 
 # Specify the name for the binary
 CSI_DRIVER=zfs-driver
@@ -217,9 +217,20 @@ zfs-driver-image: zfs-driver
 	@echo "--------------------------------"
 	@echo "+ Generating ${CSI_DRIVER} image"
 	@echo "--------------------------------"
-	@cp bin/${CSI_DRIVER}/${CSI_DRIVER} buildscripts/${CSI_DRIVER}/
+	@cp bin/${CSI_DRIVER}/${CSI_DRIVER} LICENSE buildscripts/${CSI_DRIVER}/
 	cd buildscripts/${CSI_DRIVER} && docker build -t ${IMAGE_ORG}/${CSI_DRIVER}:${IMAGE_TAG} ${DBUILD_ARGS} . && docker tag ${IMAGE_ORG}/${CSI_DRIVER}:${IMAGE_TAG} quay.io/${IMAGE_ORG}/${CSI_DRIVER}:${IMAGE_TAG}
-	@rm buildscripts/${CSI_DRIVER}/${CSI_DRIVER}
+	@rm buildscripts/${CSI_DRIVER}/${CSI_DRIVER} buildscripts/${CSI_DRIVER}/LICENSE
+
+# Red Hat container certification checks on the zfs-driver-image build, with linux-utils' openshift-preflight.sh from shell.nix.
+# RunAsNonRoot is allowed to fail as the node plugin must run as root.
+.PHONY: openshift-preflight
+openshift-preflight: zfs-driver-image
+	OPENSHIFT_PREFLIGHT_ALLOWED_FAILURES=RunAsNonRoot openshift-preflight.sh docker-daemon:${IMAGE_ORG}/${CSI_DRIVER}:${IMAGE_TAG}
+
+# FIPS 140-3 checks on the zfs-driver-image build, with linux-utils' fips-check.sh from shell.nix.
+.PHONY: fips-check
+fips-check: zfs-driver-image
+	FIPS_CHECK_GO_BINARIES=/usr/local/bin/${CSI_DRIVER} fips-check.sh ${IMAGE_ORG}/${CSI_DRIVER}:${IMAGE_TAG}
 
 .PHONY: image-tag
 image-tag:

@@ -1,4 +1,16 @@
 {
+    "linux-utils": {
+        "branch": "develop",
+        "description": "OpenEBS apline based docker images with linux utilities used for launching helper jobs. ",
+        "homepage": "https://docs.openebs.io",
+        "owner": "openebs",
+        "repo": "linux-utils",
+        "rev": "97371518f9997785298deb06c1425d1ced6186f0",
+        "sha256": "14kvq4phmqsl1na8hza0fpk67q52885572grrrpji9a98piw6nnp",
+        "type": "tarball",
+        "url": "https://github.com/openebs/linux-utils/archive/97371518f9997785298deb06c1425d1ced6186f0.tar.gz",
+        "url_template": "https://github.com/<owner>/<repo>/archive/<rev>.tar.gz"
+    },
     "nixpkgs": {
         "branch": "nixos-25.11",
         "description": "Nix Packages collection & NixOS",
