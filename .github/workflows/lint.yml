@@ -77,6 +77,10 @@ jobs:
       - uses: ./.github/actions/setup-go
         if: steps.filter.outputs.code == 'true'
 
+      - name: Verify Go version consistency
+        if: steps.filter.outputs.code == 'true'
+        run: make verify-go-version
+
       - name: Helm tool installer
         if: steps.filter.outputs.code == 'true'
         uses: Azure/setup-helm@v5
