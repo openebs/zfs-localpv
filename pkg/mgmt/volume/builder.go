@@ -17,6 +17,8 @@ limitations under the License.
 package volume
 
 import (
+	"fmt"
+
 	clientset "github.com/openebs/zfs-localpv/v2/pkg/generated/clientset/versioned"
 	openebsScheme "github.com/openebs/zfs-localpv/v2/pkg/generated/clientset/versioned/scheme"
 	informers "github.com/openebs/zfs-localpv/v2/pkg/generated/informer/externalversions"
@@ -61,6 +63,8 @@ type ZVController struct {
 // ZVControllerBuilder is the builder object for controller.
 type ZVControllerBuilder struct {
 	ZVController *ZVController
+	// err is the first error of the with* functions, returned by Build.
+	err error
 }
 
 // NewZVControllerBuilder returns an empty instance of controller builder.
@@ -120,16 +124,21 @@ func (cb *ZVControllerBuilder) withRecorder(ks kubernetes.Interface) *ZVControll
 func (cb *ZVControllerBuilder) withEventHandler(cvcInformerFactory informers.SharedInformerFactory) *ZVControllerBuilder {
 	cvcInformer := cvcInformerFactory.Zfs().V1().ZFSVolumes()
 	// Set up an event handler for when ZV resources change
-	cvcInformer.Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
+	if _, err := cvcInformer.Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
 		AddFunc:    cb.ZVController.addZV,
 		UpdateFunc: cb.ZVController.updateZV,
 		DeleteFunc: cb.ZVController.deleteZV,
-	})
+	}); err != nil {
+		cb.err = fmt.Errorf("failed to add event handler for the zfs volume controller: %w", err)
+	}
 	return cb
 }
 
 // Build returns a controller instance.
 func (cb *ZVControllerBuilder) Build() (*ZVController, error) {
+	if cb.err != nil {
+		return nil, cb.err
+	}
 	err := openebsScheme.AddToScheme(scheme.Scheme)
 	if err != nil {
 		return nil, err

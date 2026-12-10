@@ -17,6 +17,8 @@ limitations under the License.
 package snapshot
 
 import (
+	"fmt"
+
 	clientset "github.com/openebs/zfs-localpv/v2/pkg/generated/clientset/versioned"
 	openebsScheme "github.com/openebs/zfs-localpv/v2/pkg/generated/clientset/versioned/scheme"
 	informers "github.com/openebs/zfs-localpv/v2/pkg/generated/informer/externalversions"
@@ -61,6 +63,8 @@ type SnapController struct {
 // SnapControllerBuilder is the builder object for controller.
 type SnapControllerBuilder struct {
 	SnapController *SnapController
+	// err is the first error of the with* functions, returned by Build.
+	err error
 }
 
 // NewSnapControllerBuilder returns an empty instance of controller builder.
@@ -120,16 +124,21 @@ func (cb *SnapControllerBuilder) withRecorder(ks kubernetes.Interface) *SnapCont
 func (cb *SnapControllerBuilder) withEventHandler(cvcInformerFactory informers.SharedInformerFactory) *SnapControllerBuilder {
 	cvcInformer := cvcInformerFactory.Zfs().V1().ZFSSnapshots()
 	// Set up an event handler for when Snap resources change
-	cvcInformer.Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
+	if _, err := cvcInformer.Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
 		AddFunc:    cb.SnapController.addSnap,
 		UpdateFunc: cb.SnapController.updateSnap,
 		DeleteFunc: cb.SnapController.deleteSnap,
-	})
+	}); err != nil {
+		cb.err = fmt.Errorf("failed to add event handler for the zfs snapshot controller: %w", err)
+	}
 	return cb
 }
 
 // Build returns a controller instance.
 func (cb *SnapControllerBuilder) Build() (*SnapController, error) {
+	if cb.err != nil {
+		return nil, cb.err
+	}
 	err := openebsScheme.AddToScheme(scheme.Scheme)
 	if err != nil {
 		return nil, err

@@ -377,13 +377,13 @@ func isSameDevice(devicePath, target string) (bool, error) {
 
 func makeFile(pathname string) error {
 	f, err := os.OpenFile(filepath.Clean(pathname), os.O_CREATE, os.FileMode(0644))
-	defer f.Close()
 	if err != nil {
 		if !os.IsExist(err) {
 			return err
 		}
+		return nil
 	}
-	return nil
+	return f.Close()
 }
 
 func isBrokenMount(mountPath string) bool {

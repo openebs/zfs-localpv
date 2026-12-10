@@ -17,6 +17,7 @@
 package zfsnode
 
 import (
+	"fmt"
 	"time"
 
 	clientset "github.com/openebs/zfs-localpv/v2/pkg/generated/clientset/versioned"
@@ -70,6 +71,8 @@ type NodeController struct {
 // NodeControllerBuilder is the builder object for controller.
 type NodeControllerBuilder struct {
 	NodeController *NodeController
+	// err is the first error of the with* functions, returned by Build.
+	err error
 }
 
 // NewNodeControllerBuilder returns an empty instance of controller builder.
@@ -132,11 +135,13 @@ func (cb *NodeControllerBuilder) withEventHandler(cvcInformerFactory informers.S
 	// Note: rather than setting up the resync period at informer level,
 	// we are controlling the syncing based on pollInternal. See
 	// NodeController#Run func for more details.
-	cvcInformer.Informer().AddEventHandlerWithResyncPeriod(cache.ResourceEventHandlerFuncs{
+	if _, err := cvcInformer.Informer().AddEventHandlerWithResyncPeriod(cache.ResourceEventHandlerFuncs{
 		AddFunc:    cb.NodeController.addNode,
 		UpdateFunc: cb.NodeController.updateNode,
 		DeleteFunc: cb.NodeController.deleteNode,
-	}, 0)
+	}, 0); err != nil {
+		cb.err = fmt.Errorf("failed to add event handler for the zfs node controller: %w", err)
+	}
 	return cb
 }
 
@@ -152,6 +157,9 @@ func (cb *NodeControllerBuilder) withOwnerReference(ownerRef metav1.OwnerReferen
 
 // Build returns a controller instance.
 func (cb *NodeControllerBuilder) Build() (*NodeController, error) {
+	if cb.err != nil {
+		return nil, cb.err
+	}
 	err := openebsScheme.AddToScheme(scheme.Scheme)
 	if err != nil {
 		return nil, err

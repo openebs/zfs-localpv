@@ -572,7 +572,7 @@ func CreateZFSVolume(ctx context.Context, req *csi.CreateVolumeRequest) (*zfsapi
 
 	if err != nil {
 		// volume provisioning failed, delete the zfs volume resource
-		zfs.DeleteVolume(volName) // ignore error
+		_ = zfs.DeleteVolume(volName) // ignore error
 	}
 
 	return nil, status.Errorf(codes.Internal,

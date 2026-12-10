@@ -17,6 +17,8 @@ limitations under the License.
 package backup
 
 import (
+	"fmt"
+
 	"k8s.io/klog/v2"
 
 	clientset "github.com/openebs/zfs-localpv/v2/pkg/generated/clientset/versioned"
@@ -62,6 +64,8 @@ type BkpController struct {
 // BkpControllerBuilder is the builder object for controller.
 type BkpControllerBuilder struct {
 	BkpController *BkpController
+	// err is the first error of the with* functions, returned by Build.
+	err error
 }
 
 // NewBkpControllerBuilder returns an empty instance of controller builder.
@@ -121,16 +125,21 @@ func (cb *BkpControllerBuilder) withRecorder(ks kubernetes.Interface) *BkpContro
 func (cb *BkpControllerBuilder) withEventHandler(cvcInformerFactory informers.SharedInformerFactory) *BkpControllerBuilder {
 	cvcInformer := cvcInformerFactory.Zfs().V1().ZFSBackups()
 	// Set up an event handler for when Bkp resources change
-	cvcInformer.Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
+	if _, err := cvcInformer.Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
 		AddFunc:    cb.BkpController.addBkp,
 		UpdateFunc: cb.BkpController.updateBkp,
 		DeleteFunc: cb.BkpController.deleteBkp,
-	})
+	}); err != nil {
+		cb.err = fmt.Errorf("failed to add event handler for the zfs backup controller: %w", err)
+	}
 	return cb
 }
 
 // Build returns a controller instance.
 func (cb *BkpControllerBuilder) Build() (*BkpController, error) {
+	if cb.err != nil {
+		return nil, cb.err
+	}
 	err := openebsScheme.AddToScheme(scheme.Scheme)
 	if err != nil {
 		return nil, err
