@@ -7,6 +7,7 @@ pkgs.mkShellNoCC {
     helm-docs
     semver-tool
     yq-go
+    crane
   ];
 
   shellHook = import ./common.nix;

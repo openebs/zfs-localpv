@@ -13,7 +13,7 @@ jobs:
 
       - uses: ./.github/actions/setup-nix
         with:
-          preFetchNix: ./shell.nix
+          preFetchNix: ./nix/chart.nix
 
       - name: Set Image Org
         run: |
@@ -21,7 +21,7 @@ jobs:
           echo "IMAGE_ORG=${IMAGE_ORG}" >> $GITHUB_ENV
 
       - name: Log in to GHCR for Helm
-        run: nix-shell --pure --run "echo ${{ secrets.GITHUB_TOKEN }} | helm registry login ghcr.io -u ${{ github.actor }} --password-stdin" ./shell.nix
+        run: nix-shell --pure --run "echo ${{ secrets.GITHUB_TOKEN }} | helm registry login ghcr.io -u ${{ github.actor }} --password-stdin" ./nix/chart.nix
 
       - name: Pull OCI chart from GHCR
         env:
@@ -60,25 +60,25 @@ jobs:
           SRC: ghcr.io/${{ env.IMAGE_ORG }}/dev/zfs-driver:${{ env.VERSION }}
           DH: docker.io/${{ env.IMAGE_ORG }}/zfs-driver:${{ env.VERSION }}
         run: |
-          nix-shell --pure --run "crane copy --platform all ${{ env.SRC }} ${{ env.DH }}" ./shell.nix
+          nix-shell --pure --run "crane copy --platform all ${{ env.SRC }} ${{ env.DH }}" ./nix/chart.nix
 
       - name: Mirror multi-arch image with crane to Github
         env:
           SRC: ghcr.io/${{ env.IMAGE_ORG }}/dev/zfs-driver:${{ env.VERSION }}
           GH: ghcr.io/${{ env.IMAGE_ORG }}/zfs-driver:${{ env.VERSION }}
         run: |
-          nix-shell --pure --run "crane copy --platform all ${{ env.SRC }} ${{ env.GH }}" ./shell.nix
+          nix-shell --pure --run "crane copy --platform all ${{ env.SRC }} ${{ env.GH }}" ./nix/chart.nix
 
       - name: Mirror multi-arch image with crane to Quay
         env:
           SRC: ghcr.io/${{ env.IMAGE_ORG }}/dev/zfs-driver:${{ env.VERSION }}
           QY: quay.io/${{ env.IMAGE_ORG }}/zfs-driver:${{ env.VERSION }}
         run: |
-          nix-shell --pure --run "crane copy --platform all ${{ env.SRC }} ${{ env.QY }}"
+          nix-shell --pure --run "crane copy --platform all ${{ env.SRC }} ${{ env.QY }}" ./nix/chart.nix
 
       - name: Update the registry and the repository
         run: |
-          nix-shell --pure --run "./scripts/update-reg-repo.sh --registry docker.io/ --repository ${{ env.IMAGE_ORG }}/zfs-driver" ./shell.nix
+          nix-shell --pure --run "./scripts/update-reg-repo.sh --registry docker.io/ --repository ${{ env.IMAGE_ORG }}/zfs-driver" ./nix/chart.nix
 
       - name: Publish chart via helm-gh-pages
         uses: stefanprodan/helm-gh-pages@master

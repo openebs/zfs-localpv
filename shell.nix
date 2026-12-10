@@ -21,7 +21,6 @@ pkgs.mkShell {
     util-linux
     jq
     zfs
-    crane
     nixos-shell
     niv
   ]) ++ pkgs.lib.optional (builtins.getEnv "IN_NIX_SHELL" == "pure") pkgs.docker-client;
