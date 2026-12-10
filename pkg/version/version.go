@@ -17,7 +17,6 @@ limitations under the License.
 package version
 
 import (
-	"io/ioutil"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -62,7 +61,7 @@ func Get() string {
 	}
 
 	path := filepath.Join(os.Getenv("GOPATH") + versionFile)
-	vBytes, err := ioutil.ReadFile(filepath.Clean(path))
+	vBytes, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		klog.Errorf("failed to get version: %s", err.Error())
 		return ""
@@ -81,7 +80,7 @@ func GetBuildMeta() string {
 	}
 
 	path := filepath.Join(os.Getenv("GOPATH") + buildMetaFile)
-	vBytes, err := ioutil.ReadFile(filepath.Clean(path))
+	vBytes, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		klog.Errorf("failed to get build version: %s", err.Error())
 		return ""
