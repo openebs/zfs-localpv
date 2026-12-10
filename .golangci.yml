@@ -1,0 +1,34 @@
+version: "2"
+linters:
+  settings:
+    revive:
+      severity: warning
+      rules:
+        - name: argument-limit
+          arguments:
+            - 5
+          severity: warning
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    rules:
+      # Repeated literals in table-driven tests are clearer than constants.
+      - path: _test\.go
+        linters:
+          - goconst
+    paths:
+      - "^third_party/"
+      - "^builtin/"
+      - "^examples/"
+      - "^tests/"
+formatters:
+  exclusions:
+    generated: lax
+    paths:
+      - third_party$
+      - builtin$
+      - examples$

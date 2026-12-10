@@ -5,6 +5,9 @@ PACKAGES = $(shell go list ./... | grep -v 'pkg/generated')
 VETARGS?=-asmdecl -atomic -bool -buildtags -copylocks -methods \
          -nilfunc -printf -rangeloops -shift -structtags -unsafeptr
 
+GOLANGCI_LINT_VERSION = 2.14.0
+GOLANGCI_LINT_ARGS = -E dupl,revive,bodyclose,goconst,misspell --timeout 5m0s
+
 # Tools required for different make
 # targets or for development purposes
 EXTERNAL_TOOLS=\
@@ -119,11 +122,29 @@ verify-deps: deps
 # Bootstrap downloads tools required
 # during build
 .PHONY: bootstrap
-bootstrap: controller-gen
+bootstrap: controller-gen install-golangci-lint
 	@for tool in  $(EXTERNAL_TOOLS) ; do \
 		echo "+ Installing $$tool" ; \
 		GO111MODULE=on go install -mod=mod $$tool; \
 	done
+
+## golangci-lint tool used to check linting tools in codebase
+## Example: golangci-lint document is not recommending
+##			to use `go get <path>`. For more info:
+##          https://golangci-lint.run/usage/install/#install-from-source
+##
+## Install golangci-lint only if tool doesn't exist in system
+.PHONY: install-golangci-lint
+install-golangci-lint:
+	$(if $(shell which golangci-lint), echo "golangci-lint already exist in system", (curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/v$(GOLANGCI_LINT_VERSION)/install.sh | sh -s -- -b "$(shell go env GOPATH)/bin" v$(GOLANGCI_LINT_VERSION)))
+
+.PHONY: golangci-lint-version
+golangci-lint-version:
+	@echo $(GOLANGCI_LINT_VERSION)
+
+.PHONY: golangci-lint-args
+golangci-lint-args:
+	@printf '%s\n' '$(GOLANGCI_LINT_ARGS)'
 
 .PHONY: controller-gen
 controller-gen:
@@ -266,8 +287,8 @@ deploy-images:
 .PHONY: golint
 golint:
 	@echo "--> Running golint"
-	@golint -set_exit_status $(PACKAGES)
-	@echo "Completed golint no recommendations !!"
+	CGO_ENABLED=0 golangci-lint run $(GOLANGCI_LINT_ARGS)
+	@echo "Completed golangci-lint no recommendations !!"
 	@echo "--------------------------------"
 	@echo ""
 

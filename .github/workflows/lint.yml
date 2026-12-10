@@ -57,8 +57,22 @@ jobs:
       - run: nix-shell ./nix/chart.nix --run "ct lint --config ct.yaml"
         if: steps.filter.outputs.code == 'true'
 
-      - run: nix-shell ./nix/go.nix --run "make golint"
+      - uses: ./.github/actions/setup-go
         if: steps.filter.outputs.code == 'true' && inputs.branch-name
+
+      - name: Get golangci-lint version and args
+        id: golangci-lint
+        if: steps.filter.outputs.code == 'true' && inputs.branch-name
+        run: |
+          echo "version=v$(make -s golangci-lint-version)" >> "$GITHUB_OUTPUT"
+          echo "args=$(make -s golangci-lint-args)" >> "$GITHUB_OUTPUT"
+
+      - name: Lint Check
+        if: steps.filter.outputs.code == 'true' && inputs.branch-name
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: ${{ steps.golangci-lint.outputs.version }}
+          args: ${{ steps.golangci-lint.outputs.args }}
 
   validate-codegen:
     runs-on: ubuntu-latest
