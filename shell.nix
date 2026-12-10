@@ -9,7 +9,7 @@ pkgs.mkShell {
   buildInputs = openshift-preflight.buildInputs ++ fips-check.buildInputs ++ (with pkgs; [
     chart-testing
     git
-    go_1_24
+    go_1_26
     golint
     kubectl
     kubernetes-helm
