@@ -1,3 +1,4 @@
+{ bootstrap ? false }:
 let
   sources = import ./nix/sources.nix;
   pkgs = import sources.nixpkgs { };
@@ -51,6 +52,6 @@ pkgs.mkShell {
       rmdir $(pwd)/nix/bins 2>/dev/null || :
     fi
 
-    make bootstrap
+    if [ "${toString bootstrap}" = "1" ]; then make bootstrap; fi
   '';
 }
