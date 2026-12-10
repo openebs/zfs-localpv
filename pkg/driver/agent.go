@@ -17,6 +17,7 @@ limitations under the License.
 package driver
 
 import (
+	"context"
 	"os"
 	"strings"
 	"sync"
@@ -32,7 +33,6 @@ import (
 	"github.com/openebs/zfs-localpv/v2/pkg/mgmt/volume"
 	"github.com/openebs/zfs-localpv/v2/pkg/mgmt/zfsnode"
 	"github.com/openebs/zfs-localpv/v2/pkg/zfs"
-	"golang.org/x/net/context"
 	"golang.org/x/sys/unix"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

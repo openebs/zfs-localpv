@@ -18,6 +18,7 @@ package driver
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"net"
 	"os"
@@ -26,7 +27,6 @@ import (
 	"sync"
 	"syscall"
 
-	"golang.org/x/net/context"
 	"google.golang.org/grpc"
 
 	"github.com/kubernetes-csi/csi-lib-utils/protosanitizer"
