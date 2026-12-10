@@ -373,14 +373,9 @@ func (ns *node) NodeExpandVolume(
 		return nil, status.Errorf(codes.Internal, "failed to stat mountpath %s", err.Error())
 	}
 
-	resizefs := false
-
 	// doing this dirty check as volume capabilities are not passed for NodeExpandVolume
-	// CSI 1.2 spec will probably solve this
-	if st.IsDir() {
-		// it is not a block device, resize the filesystem
-		resizefs = true
-	}
+	// CSI 1.2 spec will probably solve this: if it is not a block device, resize the filesystem
+	resizefs := st.IsDir()
 
 	if err = zfs.ResizeZFSVolume(vol, req.GetVolumePath(), resizefs); err != nil {
 		code := codes.Internal

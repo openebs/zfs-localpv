@@ -78,7 +78,7 @@ func (c *NodeController) syncNode(namespace string, name string) error {
 		}
 
 		klog.Infof("zfs node controller: creating new node object for %+v", node)
-		if node, err = nodebuilder.NewKubeclient().WithNamespace(namespace).Create(node); err != nil {
+		if _, err = nodebuilder.NewKubeclient().WithNamespace(namespace).Create(node); err != nil {
 			return fmt.Errorf("create zfs node %s/%s: %v", namespace, name, err)
 		}
 		klog.Infof("zfs node controller: created node object %s/%s", namespace, name)
@@ -120,7 +120,7 @@ func (c *NodeController) syncNode(namespace string, name string) error {
 func (c *NodeController) addNode(obj interface{}) {
 	node, ok := obj.(*apis.ZFSNode)
 	if !ok {
-		runtime.HandleError(fmt.Errorf("Couldn't get node object %#v", obj))
+		runtime.HandleError(fmt.Errorf("couldn't get node object %#v", obj))
 		return
 	}
 
@@ -132,7 +132,7 @@ func (c *NodeController) addNode(obj interface{}) {
 func (c *NodeController) updateNode(oldObj, newObj interface{}) {
 	newNode, ok := newObj.(*apis.ZFSNode)
 	if !ok {
-		runtime.HandleError(fmt.Errorf("Couldn't get node object %#v", newNode))
+		runtime.HandleError(fmt.Errorf("couldn't get node object %#v", newNode))
 		return
 	}
 
@@ -146,12 +146,12 @@ func (c *NodeController) deleteNode(obj interface{}) {
 	if !ok {
 		tombstone, ok := obj.(cache.DeletedFinalStateUnknown)
 		if !ok {
-			runtime.HandleError(fmt.Errorf("Couldn't get object from tombstone %#v", obj))
+			runtime.HandleError(fmt.Errorf("couldn't get object from tombstone %#v", obj))
 			return
 		}
 		node, ok = tombstone.Obj.(*apis.ZFSNode)
 		if !ok {
-			runtime.HandleError(fmt.Errorf("Tombstone contained object that is not a ZFSNode %#v", obj))
+			runtime.HandleError(fmt.Errorf("tombstone contained object that is not a ZFSNode %#v", obj))
 			return
 		}
 	}
