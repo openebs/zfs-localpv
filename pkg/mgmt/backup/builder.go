@@ -52,7 +52,7 @@ type BkpController struct {
 	// means we can ensure we only process a fixed amount of resources at a
 	// time, and makes it easy to ensure we are never processing the same item
 	// simultaneously in two different workers.
-	workqueue workqueue.RateLimitingInterface
+	workqueue workqueue.TypedRateLimitingInterface[any]
 
 	// recorder is an event recorder for recording Event resources to the
 	// Kubernetes API.
@@ -99,7 +99,10 @@ func (cb *BkpControllerBuilder) withBkpSynced(sl informers.SharedInformerFactory
 
 // withWorkqueue adds workqueue to controller object.
 func (cb *BkpControllerBuilder) withWorkqueueRateLimiting() *BkpControllerBuilder {
-	cb.BkpController.workqueue = workqueue.NewNamedRateLimitingQueue(workqueue.DefaultControllerRateLimiter(), "Bkp")
+	cb.BkpController.workqueue = workqueue.NewTypedRateLimitingQueueWithConfig(
+		workqueue.DefaultTypedControllerRateLimiter[any](),
+		workqueue.TypedRateLimitingQueueConfig[any]{Name: "Bkp"},
+	)
 	return cb
 }
 

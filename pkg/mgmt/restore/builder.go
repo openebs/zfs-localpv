@@ -52,7 +52,7 @@ type RstrController struct {
 	// means we can ensure we only process a fixed amount of resources at a
 	// time, and makes it easy to ensure we are never processing the same item
 	// simultaneously in two different workers.
-	workqueue workqueue.RateLimitingInterface
+	workqueue workqueue.TypedRateLimitingInterface[any]
 
 	// recorder is an event recorder for recording Event resources to the
 	// Kubernetes API.
@@ -99,7 +99,10 @@ func (cb *RstrControllerBuilder) withRestoreSynced(sl informers.SharedInformerFa
 
 // withWorkqueue adds workqueue to controller object.
 func (cb *RstrControllerBuilder) withWorkqueueRateLimiting() *RstrControllerBuilder {
-	cb.RstrController.workqueue = workqueue.NewNamedRateLimitingQueue(workqueue.DefaultControllerRateLimiter(), "Restore")
+	cb.RstrController.workqueue = workqueue.NewTypedRateLimitingQueueWithConfig(
+		workqueue.DefaultTypedControllerRateLimiter[any](),
+		workqueue.TypedRateLimitingQueueConfig[any]{Name: "Restore"},
+	)
 	return cb
 }
 
