@@ -31,7 +31,7 @@ import (
 
 // isDeletionCandidate checks if a zfs volume is a deletion candidate.
 func (c *ZVController) isDeletionCandidate(zv *apis.ZFSVolume) bool {
-	return zv.ObjectMeta.DeletionTimestamp != nil
+	return zv.DeletionTimestamp != nil
 }
 
 // syncHandler compares the actual state with the desired, and attempts to
@@ -129,7 +129,7 @@ func (c *ZVController) syncZV(zv *apis.ZFSVolume) error {
 func (c *ZVController) addZV(obj interface{}) {
 	zv, ok := obj.(*apis.ZFSVolume)
 	if !ok {
-		runtime.HandleError(fmt.Errorf("Couldn't get zv object %#v", obj))
+		runtime.HandleError(fmt.Errorf("couldn't get zv object %#v", obj))
 		return
 	}
 
@@ -145,7 +145,7 @@ func (c *ZVController) updateZV(oldObj, newObj interface{}) {
 
 	newZV, ok := newObj.(*apis.ZFSVolume)
 	if !ok {
-		runtime.HandleError(fmt.Errorf("Couldn't get zv object %#v", newZV))
+		runtime.HandleError(fmt.Errorf("couldn't get zv object %#v", newZV))
 		return
 	}
 
@@ -168,12 +168,12 @@ func (c *ZVController) deleteZV(obj interface{}) {
 	if !ok {
 		tombstone, ok := obj.(cache.DeletedFinalStateUnknown)
 		if !ok {
-			runtime.HandleError(fmt.Errorf("Couldn't get object from tombstone %#v", obj))
+			runtime.HandleError(fmt.Errorf("couldn't get object from tombstone %#v", obj))
 			return
 		}
 		zv, ok = tombstone.Obj.(*apis.ZFSVolume)
 		if !ok {
-			runtime.HandleError(fmt.Errorf("Tombstone contained object that is not a zfsvolume %#v", obj))
+			runtime.HandleError(fmt.Errorf("tombstone contained object that is not a zfsvolume %#v", obj))
 			return
 		}
 	}

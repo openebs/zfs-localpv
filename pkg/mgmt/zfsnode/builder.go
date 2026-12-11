@@ -17,6 +17,7 @@
 package zfsnode
 
 import (
+	"fmt"
 	"time"
 
 	clientset "github.com/openebs/zfs-localpv/v2/pkg/generated/clientset/versioned"
@@ -54,7 +55,7 @@ type NodeController struct {
 	// means we can ensure we only process a fixed amount of resources at a
 	// time, and makes it easy to ensure we are never processing the same item
 	// simultaneously in two different workers.
-	workqueue workqueue.RateLimitingInterface
+	workqueue workqueue.TypedRateLimitingInterface[any]
 
 	// recorder is an event recorder for recording Event resources to the
 	// Kubernetes API.
@@ -70,6 +71,8 @@ type NodeController struct {
 // NodeControllerBuilder is the builder object for controller.
 type NodeControllerBuilder struct {
 	NodeController *NodeController
+	// err is the first error of the with* functions, returned by Build.
+	err error
 }
 
 // NewNodeControllerBuilder returns an empty instance of controller builder.
@@ -107,7 +110,10 @@ func (cb *NodeControllerBuilder) withNodeSynced(sl informers.SharedInformerFacto
 
 // withWorkqueue adds workqueue to controller object.
 func (cb *NodeControllerBuilder) withWorkqueueRateLimiting() *NodeControllerBuilder {
-	cb.NodeController.workqueue = workqueue.NewNamedRateLimitingQueue(workqueue.DefaultControllerRateLimiter(), "Node")
+	cb.NodeController.workqueue = workqueue.NewTypedRateLimitingQueueWithConfig(
+		workqueue.DefaultTypedControllerRateLimiter[any](),
+		workqueue.TypedRateLimitingQueueConfig[any]{Name: "Node"},
+	)
 	return cb
 }
 
@@ -129,11 +135,13 @@ func (cb *NodeControllerBuilder) withEventHandler(cvcInformerFactory informers.S
 	// Note: rather than setting up the resync period at informer level,
 	// we are controlling the syncing based on pollInternal. See
 	// NodeController#Run func for more details.
-	cvcInformer.Informer().AddEventHandlerWithResyncPeriod(cache.ResourceEventHandlerFuncs{
+	if _, err := cvcInformer.Informer().AddEventHandlerWithResyncPeriod(cache.ResourceEventHandlerFuncs{
 		AddFunc:    cb.NodeController.addNode,
 		UpdateFunc: cb.NodeController.updateNode,
 		DeleteFunc: cb.NodeController.deleteNode,
-	}, 0)
+	}, 0); err != nil {
+		cb.err = fmt.Errorf("failed to add event handler for the zfs node controller: %w", err)
+	}
 	return cb
 }
 
@@ -149,6 +157,9 @@ func (cb *NodeControllerBuilder) withOwnerReference(ownerRef metav1.OwnerReferen
 
 // Build returns a controller instance.
 func (cb *NodeControllerBuilder) Build() (*NodeController, error) {
+	if cb.err != nil {
+		return nil, cb.err
+	}
 	err := openebsScheme.AddToScheme(scheme.Scheme)
 	if err != nil {
 		return nil, err

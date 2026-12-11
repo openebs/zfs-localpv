@@ -72,7 +72,9 @@ func (bgc *BackupGarbageCollector) Initialize(openebsClient *clientset.Clientset
 		return errors.Wrapf(err, "failed to set up informer indexers")
 	}
 
-	bgc.registerEventHandlers()
+	if err := bgc.registerEventHandlers(); err != nil {
+		return errors.Wrapf(err, "failed to register event handlers")
+	}
 
 	return bgc.startAndWaitForInformer(stopCh)
 }
@@ -98,7 +100,9 @@ func (bgc *BackupGarbageCollector) InitializeForTesting(openebsClient clientset.
 	}
 
 	// Register event handlers for monitoring backup resources
-	bgc.registerEventHandlers()
+	if err := bgc.registerEventHandlers(); err != nil {
+		return err
+	}
 
 	// Start the informer and wait for the cache to sync
 	return bgc.startAndWaitForInformer(stopCh)
@@ -115,12 +119,13 @@ func (bgc *BackupGarbageCollector) setupIndexers() error {
 }
 
 // registerEventHandlers adds handlers for Add, Update, and Delete events of ZFSBackup resources
-func (bgc *BackupGarbageCollector) registerEventHandlers() {
-	bgc.zfsBackupInformer.AddEventHandler(cache.ResourceEventHandlerFuncs{
+func (bgc *BackupGarbageCollector) registerEventHandlers() error {
+	_, err := bgc.zfsBackupInformer.AddEventHandler(cache.ResourceEventHandlerFuncs{
 		AddFunc:    bgc.handleBackupCreation,
 		UpdateFunc: bgc.handleBackupUpdate,
 		DeleteFunc: bgc.handleBackupDeletion,
 	})
+	return err
 }
 
 // startAndWaitForInformer runs the informer and ensures the cache is synced before proceeding

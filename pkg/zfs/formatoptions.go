@@ -10,15 +10,21 @@ import (
 // often does, and k8s.io/mount-utils formats such a volume as ext4.
 const fsTypeDefault = "ext4"
 
+// Filesystems with their own handling, e.g. to grow them or to give them a new UUID on a clone.
+const (
+	fsTypeXFS   = "xfs"
+	fsTypeBtrfs = "btrfs"
+)
+
 // formattableFsTypes are the filesystems the driver puts on a zvol, the only
 // ones a mkfs option can be meant for. A "zfs" volume is a dataset and is never
 // formatted.
 var formattableFsTypes = map[string]bool{
-	"ext2":  true,
-	"ext3":  true,
-	"ext4":  true,
-	"xfs":   true,
-	"btrfs": true,
+	"ext2":      true,
+	"ext3":      true,
+	"ext4":      true,
+	fsTypeXFS:   true,
+	fsTypeBtrfs: true,
 }
 
 // defaultFormatOptions holds the mkfs options a node uses for a filesystem when

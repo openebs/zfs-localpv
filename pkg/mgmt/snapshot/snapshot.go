@@ -31,7 +31,7 @@ import (
 
 // isDeletionCandidate checks if a zfs snapshot is a deletion candidate.
 func (c *SnapController) isDeletionCandidate(snap *apis.ZFSSnapshot) bool {
-	return snap.ObjectMeta.DeletionTimestamp != nil
+	return snap.DeletionTimestamp != nil
 }
 
 // syncHandler compares the actual state with the desired, and attempts to
@@ -113,7 +113,7 @@ func (c *SnapController) syncSnap(snap *apis.ZFSSnapshot) error {
 func (c *SnapController) addSnap(obj interface{}) {
 	snap, ok := obj.(*apis.ZFSSnapshot)
 	if !ok {
-		runtime.HandleError(fmt.Errorf("Couldn't get snap object %#v", obj))
+		runtime.HandleError(fmt.Errorf("couldn't get snap object %#v", obj))
 		return
 	}
 
@@ -129,7 +129,7 @@ func (c *SnapController) updateSnap(oldObj, newObj interface{}) {
 
 	newSnap, ok := newObj.(*apis.ZFSSnapshot)
 	if !ok {
-		runtime.HandleError(fmt.Errorf("Couldn't get snap object %#v", newSnap))
+		runtime.HandleError(fmt.Errorf("couldn't get snap object %#v", newSnap))
 		return
 	}
 
@@ -150,12 +150,12 @@ func (c *SnapController) deleteSnap(obj interface{}) {
 	if !ok {
 		tombstone, ok := obj.(cache.DeletedFinalStateUnknown)
 		if !ok {
-			runtime.HandleError(fmt.Errorf("Couldn't get object from tombstone %#v", obj))
+			runtime.HandleError(fmt.Errorf("couldn't get object from tombstone %#v", obj))
 			return
 		}
 		snap, ok = tombstone.Obj.(*apis.ZFSSnapshot)
 		if !ok {
-			runtime.HandleError(fmt.Errorf("Tombstone contained object that is not a zfssnap %#v", obj))
+			runtime.HandleError(fmt.Errorf("tombstone contained object that is not a zfssnap %#v", obj))
 			return
 		}
 	}

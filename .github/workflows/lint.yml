@@ -40,21 +40,39 @@ jobs:
       - uses: ./.github/actions/setup-nix
         if: steps.filter.outputs.code == 'true'
         with:
-          preFetchNix: ./shell.nix
+          preFetchNix: ./nix/chart.nix
+
+      - name: Verify nixpkgs provides the go.mod Go version
+        if: steps.filter.outputs.code == 'true'
+        run: nix-instantiate --eval -E '(import ./nix/go.nix { }).go.version'
 
       - name: Check if the chart follows a valid semver version
         if: steps.filter.outputs.code == 'true' && inputs.branch-name
-        run: nix-shell --run "./scripts/validate-chart-version.sh --branch ${{ inputs.branch-name }}"
+        run: nix-shell ./nix/chart.nix --run "./scripts/validate-chart-version.sh --branch ${{ inputs.branch-name }}"
 
       - name: Check if the chart is publishable
         if: steps.filter.outputs.code == 'true' && inputs.tag
-        run: nix-shell --run "./scripts/update-chart-version.sh --tag ${{ inputs.tag }} --publish-release"
+        run: nix-shell ./nix/chart.nix --run "./scripts/update-chart-version.sh --tag ${{ inputs.tag }} --publish-release"
 
-      - run: nix-shell --run "ct lint --config ct.yaml"
+      - run: nix-shell ./nix/chart.nix --run "ct lint --config ct.yaml"
         if: steps.filter.outputs.code == 'true'
 
-      - run: nix-shell --run "make golint"
+      - uses: ./.github/actions/setup-go
         if: steps.filter.outputs.code == 'true' && inputs.branch-name
+
+      - name: Get golangci-lint version and args
+        id: golangci-lint
+        if: steps.filter.outputs.code == 'true' && inputs.branch-name
+        run: |
+          echo "version=v$(make -s golangci-lint-version)" >> "$GITHUB_OUTPUT"
+          echo "args=$(make -s golangci-lint-args)" >> "$GITHUB_OUTPUT"
+
+      - name: Lint Check
+        if: steps.filter.outputs.code == 'true' && inputs.branch-name
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: ${{ steps.golangci-lint.outputs.version }}
+          args: ${{ steps.golangci-lint.outputs.args }}
 
   validate-codegen:
     runs-on: ubuntu-latest
@@ -76,6 +94,10 @@ jobs:
 
       - uses: ./.github/actions/setup-go
         if: steps.filter.outputs.code == 'true'
+
+      - name: Verify Go version consistency
+        if: steps.filter.outputs.code == 'true'
+        run: make verify-go-version
 
       - name: Helm tool installer
         if: steps.filter.outputs.code == 'true'

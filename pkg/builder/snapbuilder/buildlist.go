@@ -50,7 +50,7 @@ func ListBuilderFrom(vols apis.ZFSSnapshotList) *ListBuilder {
 // instances that was built by this
 // builder
 func (b *ListBuilder) List() *apis.ZFSSnapshotList {
-	if b.filters == nil || len(b.filters) == 0 {
+	if len(b.filters) == 0 {
 		return b.list
 	}
 

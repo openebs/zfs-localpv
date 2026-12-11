@@ -17,6 +17,8 @@ limitations under the License.
 package restore
 
 import (
+	"fmt"
+
 	"k8s.io/klog/v2"
 
 	clientset "github.com/openebs/zfs-localpv/v2/pkg/generated/clientset/versioned"
@@ -52,7 +54,7 @@ type RstrController struct {
 	// means we can ensure we only process a fixed amount of resources at a
 	// time, and makes it easy to ensure we are never processing the same item
 	// simultaneously in two different workers.
-	workqueue workqueue.RateLimitingInterface
+	workqueue workqueue.TypedRateLimitingInterface[any]
 
 	// recorder is an event recorder for recording Event resources to the
 	// Kubernetes API.
@@ -62,6 +64,8 @@ type RstrController struct {
 // RstrControllerBuilder is the builder object for controller.
 type RstrControllerBuilder struct {
 	RstrController *RstrController
+	// err is the first error of the with* functions, returned by Build.
+	err error
 }
 
 // NewRstrControllerBuilder returns an empty instance of controller builder.
@@ -99,7 +103,10 @@ func (cb *RstrControllerBuilder) withRestoreSynced(sl informers.SharedInformerFa
 
 // withWorkqueue adds workqueue to controller object.
 func (cb *RstrControllerBuilder) withWorkqueueRateLimiting() *RstrControllerBuilder {
-	cb.RstrController.workqueue = workqueue.NewNamedRateLimitingQueue(workqueue.DefaultControllerRateLimiter(), "Restore")
+	cb.RstrController.workqueue = workqueue.NewTypedRateLimitingQueueWithConfig(
+		workqueue.DefaultTypedControllerRateLimiter[any](),
+		workqueue.TypedRateLimitingQueueConfig[any]{Name: "Restore"},
+	)
 	return cb
 }
 
@@ -118,16 +125,21 @@ func (cb *RstrControllerBuilder) withRecorder(ks kubernetes.Interface) *RstrCont
 func (cb *RstrControllerBuilder) withEventHandler(cvcInformerFactory informers.SharedInformerFactory) *RstrControllerBuilder {
 	cvcInformer := cvcInformerFactory.Zfs().V1().ZFSRestores()
 	// Set up an event handler for when Restore resources change
-	cvcInformer.Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
+	if _, err := cvcInformer.Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
 		AddFunc:    cb.RstrController.addRestore,
 		UpdateFunc: cb.RstrController.updateRestore,
 		DeleteFunc: cb.RstrController.deleteRestore,
-	})
+	}); err != nil {
+		cb.err = fmt.Errorf("failed to add event handler for the zfs restore controller: %w", err)
+	}
 	return cb
 }
 
 // Build returns a controller instance.
 func (cb *RstrControllerBuilder) Build() (*RstrController, error) {
+	if cb.err != nil {
+		return nil, cb.err
+	}
 	err := openebsScheme.AddToScheme(scheme.Scheme)
 	if err != nil {
 		return nil, err

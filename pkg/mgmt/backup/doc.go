@@ -29,12 +29,12 @@ The Backup flow is as follows:
 
 - Backup controller will execute the `zfs send | remote-write` command which will send the data to the Backup server which is a server running by the plugin. The plugin will read the data and send that to remote location S3 or minio.
 
-- If Backup is deleted then corresponsing snapshot also gets deleted.
+- If Backup is deleted then corresponding snapshot also gets deleted.
 
 
 Limitation :-
 
-- there should be enough space in the pool to accomodate the snapshot.
+- there should be enough space in the pool to accommodate the snapshot.
 
 - if there is a network error and backup failed and :
     * Backup status update also failed, then backup will be retried from the beginning (TODO optimize it)

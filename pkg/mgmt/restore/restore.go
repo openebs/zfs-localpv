@@ -32,7 +32,7 @@ import (
 
 // isDeletionCandidate checks if a zfs backup is a deletion candidate.
 func (c *RstrController) isDeletionCandidate(rstr *apis.ZFSRestore) bool {
-	return rstr.ObjectMeta.DeletionTimestamp != nil
+	return rstr.DeletionTimestamp != nil
 }
 
 // syncHandler compares the actual state with the desired, and attempts to
@@ -99,7 +99,7 @@ func (c *RstrController) syncRestore(rstr *apis.ZFSRestore) error {
 func (c *RstrController) addRestore(obj interface{}) {
 	rstr, ok := obj.(*apis.ZFSRestore)
 	if !ok {
-		runtime.HandleError(fmt.Errorf("Couldn't get rstr object %#v", obj))
+		runtime.HandleError(fmt.Errorf("couldn't get rstr object %#v", obj))
 		return
 	}
 
@@ -115,7 +115,7 @@ func (c *RstrController) updateRestore(oldObj, newObj interface{}) {
 
 	newRstr, ok := newObj.(*apis.ZFSRestore)
 	if !ok {
-		runtime.HandleError(fmt.Errorf("Couldn't get rstr object %#v", newRstr))
+		runtime.HandleError(fmt.Errorf("couldn't get rstr object %#v", newRstr))
 		return
 	}
 
@@ -135,12 +135,12 @@ func (c *RstrController) deleteRestore(obj interface{}) {
 	if !ok {
 		tombstone, ok := obj.(cache.DeletedFinalStateUnknown)
 		if !ok {
-			runtime.HandleError(fmt.Errorf("Couldn't get object from tombstone %#v", obj))
+			runtime.HandleError(fmt.Errorf("couldn't get object from tombstone %#v", obj))
 			return
 		}
 		rstr, ok = tombstone.Obj.(*apis.ZFSRestore)
 		if !ok {
-			runtime.HandleError(fmt.Errorf("Tombstone contained object that is not a zfsbackup %#v", obj))
+			runtime.HandleError(fmt.Errorf("tombstone contained object that is not a zfsbackup %#v", obj))
 			return
 		}
 	}

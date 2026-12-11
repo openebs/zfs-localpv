@@ -417,7 +417,7 @@ func VerifyZFSVolumePropEdit() {
 			Get(pvcObj.Spec.VolumeName, metav1.GetOptions{})
 		gomega.Expect(err).To(gomega.BeNil(), "while fetching the zfs volume {%s}", vol.Name)
 
-		val, err = zfs.GetVolumeProperty(vol, "volblocksize")
+		val, err = GetVolumeProperty(vol, "volblocksize")
 		gomega.Expect(err).ShouldNot(gomega.HaveOccurred())
 
 		nval := "8192" // 8k

@@ -12,15 +12,15 @@
         "url_template": "https://github.com/<owner>/<repo>/archive/<rev>.tar.gz"
     },
     "nixpkgs": {
-        "branch": "nixos-25.11",
+        "branch": "nixos-26.05",
         "description": "Nix Packages collection & NixOS",
         "homepage": "https://github.com/NixOS/nixpkgs",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "d04d8548aed39902419f14a8537006426dc1e4fa",
-        "sha256": "1ggzlf7aww1faxk55ab3rcy15njd6ykwki65p7amd2ww17wv7w6a",
+        "rev": "c56a87d8e41ce69bd2af57eb35dcc117a9dfca33",
+        "sha256": "06g8y8y9bysnpxrl6bfqmn63l8w2lx2yhj0618r34j5jfqy5vjpx",
         "type": "tarball",
-        "url": "https://github.com/NixOS/nixpkgs/archive/d04d8548aed39902419f14a8537006426dc1e4fa.tar.gz",
+        "url": "https://github.com/NixOS/nixpkgs/archive/c56a87d8e41ce69bd2af57eb35dcc117a9dfca33.tar.gz",
         "url_template": "https://github.com/<owner>/<repo>/archive/<rev>.tar.gz"
     }
 }

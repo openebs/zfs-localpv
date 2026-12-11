@@ -31,7 +31,7 @@ import (
 
 // isDeletionCandidate checks if a zfs backup is a deletion candidate.
 func (c *BkpController) isDeletionCandidate(bkp *apis.ZFSBackup) bool {
-	return bkp.ObjectMeta.DeletionTimestamp != nil
+	return bkp.DeletionTimestamp != nil
 }
 
 // syncHandler compares the actual state with the desired, and attempts to
@@ -106,7 +106,7 @@ func (c *BkpController) syncBkp(bkp *apis.ZFSBackup) error {
 func (c *BkpController) addBkp(obj interface{}) {
 	bkp, ok := obj.(*apis.ZFSBackup)
 	if !ok {
-		runtime.HandleError(fmt.Errorf("Couldn't get backup object %#v", obj))
+		runtime.HandleError(fmt.Errorf("couldn't get backup object %#v", obj))
 		return
 	}
 
@@ -122,7 +122,7 @@ func (c *BkpController) updateBkp(oldObj, newObj interface{}) {
 
 	newBkp, ok := newObj.(*apis.ZFSBackup)
 	if !ok {
-		runtime.HandleError(fmt.Errorf("Couldn't get bkp object %#v", newBkp))
+		runtime.HandleError(fmt.Errorf("couldn't get bkp object %#v", newBkp))
 		return
 	}
 
@@ -142,12 +142,12 @@ func (c *BkpController) deleteBkp(obj interface{}) {
 	if !ok {
 		tombstone, ok := obj.(cache.DeletedFinalStateUnknown)
 		if !ok {
-			runtime.HandleError(fmt.Errorf("Couldn't get object from tombstone %#v", obj))
+			runtime.HandleError(fmt.Errorf("couldn't get object from tombstone %#v", obj))
 			return
 		}
 		bkp, ok = tombstone.Obj.(*apis.ZFSBackup)
 		if !ok {
-			runtime.HandleError(fmt.Errorf("Tombstone contained object that is not a zfsbackup %#v", obj))
+			runtime.HandleError(fmt.Errorf("tombstone contained object that is not a zfsbackup %#v", obj))
 			return
 		}
 	}
