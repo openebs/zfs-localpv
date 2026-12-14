@@ -1,0 +1,16 @@
+{{- if eq .Values.encryptionKeys.namespace .Release.Namespace }}
+{{- fail "encryptionKeys.namespace must not be the driver namespace: the node agent may create Secrets there" }}
+{{- end }}
+{{- if .Values.encryptionKeys.createNamespace }}
+# The generated encryption keys (autoCreateEncryptionKey) live in a namespace of
+# their own, without workloads or ServiceAccounts. Kept on helm uninstall:
+# deleting it would delete the keys, and with them the access to the data.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Values.encryptionKeys.namespace }}
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "zfslocalpv.zfsNode.labels" . | nindent 4 }}
+{{- end }}

@@ -68,11 +68,14 @@ its own generated key, with nothing to set per PVC, which suits StatefulSets and
 operators creating PVCs through `volumeClaimTemplates`. Like a key Secret, it
 enables encryption with the default cipher on a StorageClass that leaves
 `encryption` unset, and is refused with `encryption: off`. The node agent stores
-the key in an immutable Secret `zfs-enc-<volume>` in the driver namespace right
-before creating the dataset, and deletes it once the dataset is destroyed. A
-ValidatingAdmissionPolicy shipped with the chart (Kubernetes 1.30+,
-`encryptionPolicies.enabled`) protects these Secrets from deletion, and is
-kept on `helm uninstall`.
+the key in an immutable Secret `zfs-enc-<volume>` right before creating the
+dataset, and deletes it once the dataset is destroyed. The keys live in a
+namespace of their own, `openebs-zfs-encryption-keys` by default
+(`encryptionKeys.namespace`), created by the chart and kept on
+`helm uninstall`. On Kubernetes 1.30+, two
+ValidatingAdmissionPolicies shipped with the chart (`encryptionPolicies.enabled`)
+protect these Secrets from deletion and restrict the Secrets the node agent may
+create.
 
 Behaviour Changes
 

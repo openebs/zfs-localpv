@@ -264,16 +264,16 @@ func encMarker(pvcName string) string {
 	return string(stdout)
 }
 
-// secretData returns a data entry of a Secret in the driver namespace, decoded.
+// secretData returns a data entry of a generated key Secret, decoded.
 func secretData(name, entry string) string {
-	stdout, stderr, err := kubectl("get", "secret", name, "-n", OpenEBSNamespace,
+	stdout, stderr, err := kubectl("get", "secret", name, "-n", zfs.EncryptionKeysNamespace,
 		"-o", "go-template={{index .data \""+entry+"\" | base64decode}}")
 	Expect(err).ShouldNot(HaveOccurred(), "stdout=%s, stderr=%s", stdout, stderr)
 	return string(stdout)
 }
 
-func secretExists(name string) bool {
-	_, _, err := kubectl("get", "secret", name, "-n", OpenEBSNamespace)
+func secretExists(name, namespace string) bool {
+	_, _, err := kubectl("get", "secret", name, "-n", namespace)
 	return err == nil
 }
 
@@ -381,7 +381,7 @@ func encryptionSecretModeTest() {
 	deletePVC(encPvcName)
 	By("verifying the volume is destroyed and the user Secret left in place", func() {
 		Expect(IsZVDeletedEventually(zvName)).To(BeTrue(), "while waiting for zfs volume %s to be deleted", zvName)
-		Expect(secretExists(encKeySecret)).To(BeTrue())
+		Expect(secretExists(encKeySecret, OpenEBSNamespace)).To(BeTrue())
 	})
 
 	deleteKeySecret(encKeySecret)
@@ -405,14 +405,13 @@ func encryptionAutoModeTest() {
 			vol := getZVName(pvcName)
 			name, ns := encKeyRef(pvcName)
 			Expect(name).To(Equal(zfs.AutoKeySecretName(vol)))
-			Expect(ns).To(Equal(OpenEBSNamespace))
+			Expect(ns).To(Equal(zfs.EncryptionKeysNamespace))
 			Expect(encMarker(pvcName)).To(Equal(zfs.EncryptedVolume))
 
-			labels, stderr, err := kubectl("get", "secret", name, "-n", OpenEBSNamespace,
+			labels, stderr, err := kubectl("get", "secret", name, "-n", zfs.EncryptionKeysNamespace,
 				"-o", "jsonpath={.metadata.labels}")
 			Expect(err).ShouldNot(HaveOccurred(), "stderr=%s", stderr)
 			Expect(string(labels)).To(ContainSubstring(`"` + zfs.AutoKeySecretLabel + `":"true"`))
-			Expect(string(labels)).To(ContainSubstring(`"` + zfs.AutoKeyVolumeLabel + `":"` + vol + `"`))
 			Expect(secretData(name, "volume")).To(Equal(vol))
 			keys[pvcName] = secretData(name, "key")
 			Expect(keys[pvcName]).To(HaveLen(64))
@@ -424,7 +423,7 @@ func encryptionAutoModeTest() {
 	if keyProtectionInstalled() {
 		By("verifying the admission policy denies deleting a generated key", func() {
 			stdout, stderr, err := kubectl("delete", "secret", zfs.AutoKeySecretName(getZVName(encAutoPvcName1)),
-				"-n", OpenEBSNamespace)
+				"-n", zfs.EncryptionKeysNamespace)
 			Expect(err).Should(HaveOccurred(), "stdout=%s", stdout)
 			Expect(string(stderr)).To(ContainSubstring("denied"))
 		})
@@ -433,7 +432,7 @@ func encryptionAutoModeTest() {
 	By("verifying the generated key is deleted with its volume", func() {
 		secret := zfs.AutoKeySecretName(getZVName(encAutoPvcName1))
 		deletePVC(encAutoPvcName1)
-		Eventually(func() bool { return secretExists(secret) }, 120, 5).Should(BeFalse(),
+		Eventually(func() bool { return secretExists(secret, zfs.EncryptionKeysNamespace) }, 120, 5).Should(BeFalse(),
 			"while waiting for the generated key %s to be deleted", secret)
 	})
 

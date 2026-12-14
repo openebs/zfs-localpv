@@ -599,9 +599,22 @@ func CreateVolume(vol *apis.ZFSVolume) error {
 
 // discardAutoKeySecret deletes the generated key of a volume whose dataset could
 // not be created: its ZFSVolume has no finalizer, so the destroy path never runs.
-// The key is kept unless its pool can be listed and the dataset is not in it.
+// The key is kept unless its pool can be listed and the dataset is not in it,
+// and unless the ZFSVolume was replaced: after a timeout, the controller deletes
+// it and the retry, maybe on another node, reuses the same key.
 func discardAutoKeySecret(vol *apis.ZFSVolume, volume string) {
 	if !ownsAutoKeySecret(vol) {
+		return
+	}
+	current, err := GetZFSVolume(vol.Name)
+	if err != nil {
+		klog.Warningf("zfs: keeping the encryption key secret of %v after a failed creation, "+
+			"cannot read its ZFSVolume, a retry may use the key: %s", volume, err)
+		return
+	}
+	if current.UID != vol.UID {
+		klog.Warningf("zfs: keeping the encryption key secret of %v after a failed creation, "+
+			"its ZFSVolume was replaced by a retry, which may use the key", volume)
 		return
 	}
 	// the pool, not the parent: the parent may be the reason of the failure

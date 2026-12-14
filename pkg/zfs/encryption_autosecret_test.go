@@ -6,8 +6,11 @@ import (
 
 	apis "github.com/openebs/zfs-localpv/v2/pkg/apis/openebs.io/zfs/v1"
 	corev1 "k8s.io/api/core/v1"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
+	k8stesting "k8s.io/client-go/testing"
 )
 
 func TestProvisionAutoKeySecret(t *testing.T) {
@@ -41,6 +44,9 @@ func TestProvisionAutoKeySecret(t *testing.T) {
 	}
 	if len(s.OwnerReferences) != 0 {
 		t.Errorf("auto key secret must not carry an owner reference, got %v", s.OwnerReferences)
+	}
+	if len(s.Labels) != 1 {
+		t.Errorf("auto key secret must carry only the auto-managed label (a volume name can exceed a label value), got %v", s.Labels)
 	}
 	if got := string(s.Data[autoKeyVolumeField]); got != vol {
 		t.Errorf("secret must record its volume in the data, got %q", got)
@@ -77,10 +83,57 @@ func TestProvisionAutoKeySecret_RefusesUnmanaged(t *testing.T) {
 	}
 }
 
+func TestProvisionAutoKeySecret_CreatedMeanwhile(t *testing.T) {
+	ns := "openebs-zfs-encryption-keys"
+	vol := "pvc-race"
+	for _, labelled := range []bool{true, false} {
+		// the Secret appears between the GET and the CREATE
+		client := fake.NewSimpleClientset()
+		var labels map[string]string
+		if labelled {
+			labels = map[string]string{AutoKeySecretLabel: "true"}
+		}
+		client.PrependReactor("create", "secrets", func(action k8stesting.Action) (bool, runtime.Object, error) {
+			other := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: AutoKeySecretPrefix + vol, Namespace: ns, Labels: labels}}
+			if err := client.Tracker().Add(other); err != nil {
+				return true, nil, err
+			}
+			return true, nil, k8serrors.NewAlreadyExists(corev1.Resource("secrets"), other.Name)
+		})
+		_, _, err := provisionAutoKeySecret(context.Background(), client, ns, vol)
+		if labelled && err != nil {
+			t.Errorf("a driver-managed Secret created meanwhile must be reused, got %v", err)
+		}
+		if !labelled && err == nil {
+			t.Error("an unlabelled Secret created meanwhile must be refused, got nil")
+		}
+	}
+}
+
+func TestValidateEncryptionSecret_RefusesGeneratedKey(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+	client := fake.NewSimpleClientset(
+		&corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: "user-key", Namespace: "apps"},
+			Data:       map[string][]byte{encryptionSecretKeyField: key},
+		},
+		&corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: AutoKeySecretPrefix + "pvc-a", Namespace: "apps",
+				Labels: map[string]string{AutoKeySecretLabel: "true"}},
+			Data: map[string][]byte{encryptionSecretKeyField: key},
+		})
+	if err := validateEncryptionSecretWithClient(context.Background(), client, "user-key", "apps"); err != nil {
+		t.Errorf("a user key Secret must be accepted, got %v", err)
+	}
+	if err := validateEncryptionSecretWithClient(context.Background(), client, AutoKeySecretPrefix+"pvc-a", "apps"); err == nil {
+		t.Error("the generated key of another volume must be refused, got nil")
+	}
+}
+
 func TestOwnsAutoKeySecret(t *testing.T) {
-	saved := OpenEBSNamespace
-	OpenEBSNamespace = "openebs"
-	defer func() { OpenEBSNamespace = saved }()
+	saved := EncryptionKeysNamespace
+	EncryptionKeysNamespace = "openebs-zfs-encryption-keys"
+	defer func() { EncryptionKeysNamespace = saved }()
 
 	withRef := func(volName, secretName, secretNs string) *apis.ZFSVolume {
 		v := &apis.ZFSVolume{}
@@ -95,8 +148,9 @@ func TestOwnsAutoKeySecret(t *testing.T) {
 		vol  *apis.ZFSVolume
 		want bool
 	}{
-		{"own auto key", withRef("pvc-a", AutoKeySecretPrefix+"pvc-a", "openebs"), true},
-		{"clone sharing its parent's key", withRef("pvc-clone", AutoKeySecretPrefix+"pvc-a", "openebs"), false},
+		{"own auto key", withRef("pvc-a", AutoKeySecretPrefix+"pvc-a", "openebs-zfs-encryption-keys"), true},
+		{"clone sharing its parent's key", withRef("pvc-clone", AutoKeySecretPrefix+"pvc-a", "openebs-zfs-encryption-keys"), false},
+		{"auto-like name in the driver namespace", withRef("pvc-a", AutoKeySecretPrefix+"pvc-a", "openebs"), false},
 		{"user secret in the PVC namespace", withRef("pvc-a", "my-key", "apps"), false},
 		{"auto-like name in another namespace", withRef("pvc-a", AutoKeySecretPrefix+"pvc-a", "apps"), false},
 		{"no key reference", withRef("pvc-a", "", ""), false},

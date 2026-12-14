@@ -17,6 +17,23 @@ value: 900001000
 globalDefault: false
 description: "This priority class should be used for the CStor CSI driver node deployment only."
 ---
+# Source: zfs-localpv/templates/encryption-keys-namespace.yaml
+# The generated encryption keys (autoCreateEncryptionKey) live in a namespace of
+# their own, without workloads or ServiceAccounts. Kept on helm uninstall:
+# deleting it would delete the keys, and with them the access to the data.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: openebs-zfs-encryption-keys
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    openebs.io/version: "2.12.0-develop"
+    role: "openebs-zfs"
+    name: "openebs-zfs-node"
+    app: "openebs-zfs-node"
+    openebs.io/component-name: "openebs-zfs-node"
+---
 # Source: zfs-localpv/templates/rbac.yaml
 kind: ServiceAccount
 apiVersion: v1
@@ -1461,7 +1478,7 @@ spec:
                   namespace:
                     description: |-
                       Namespace is the namespace of the Secret: the PVC's namespace for a Secret
-                      referenced by the PVC, the driver namespace for a generated key.
+                      referenced by the PVC, the encryption keys namespace for a generated key.
                     minLength: 1
                     type: string
                 required:
@@ -1723,7 +1740,7 @@ spec:
                   namespace:
                     description: |-
                       Namespace is the namespace of the Secret: the PVC's namespace for a Secret
-                      referenced by the PVC, the driver namespace for a generated key.
+                      referenced by the PVC, the encryption keys namespace for a generated key.
                     minLength: 1
                     type: string
                 required:
@@ -1960,7 +1977,7 @@ spec:
                   namespace:
                     description: |-
                       Namespace is the namespace of the Secret: the PVC's namespace for a Secret
-                      referenced by the PVC, the driver namespace for a generated key.
+                      referenced by the PVC, the encryption keys namespace for a generated key.
                     minLength: 1
                     type: string
                 required:
@@ -2217,7 +2234,7 @@ spec:
                   namespace:
                     description: |-
                       Namespace is the namespace of the Secret: the PVC's namespace for a Secret
-                      referenced by the PVC, the driver namespace for a generated key.
+                      referenced by the PVC, the encryption keys namespace for a generated key.
                     minLength: 1
                     type: string
                 required:
@@ -2488,7 +2505,7 @@ spec:
                   namespace:
                     description: |-
                       Namespace is the namespace of the Secret: the PVC's namespace for a Secret
-                      referenced by the PVC, the driver namespace for a generated key.
+                      referenced by the PVC, the encryption keys namespace for a generated key.
                     minLength: 1
                     type: string
                 required:
@@ -2795,13 +2812,14 @@ roleRef:
 # Source: zfs-localpv/templates/rbac.yaml
 # Auto mode (autoCreateEncryptionKey): the node agent creates a volume's key
 # Secret right before creating its dataset, and deletes it once the dataset is
-# destroyed. Those Secrets live in the driver's own namespace, so the write
-# verbs are granted there only, not cluster-wide.
+# destroyed. The write verbs are only granted in the namespace of the keys,
+# which holds no privileged ServiceAccount: in the driver namespace, they would
+# let the node create a token Secret for one of them.
 kind: Role
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
   name: openebs-zfs-node-secrets-role
-  namespace: kube-system
+  namespace: openebs-zfs-encryption-keys
   labels:
     openebs.io/version: "2.12.0-develop"
     role: "openebs-zfs"
@@ -2818,7 +2836,7 @@ kind: RoleBinding
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
   name: openebs-zfs-node-secrets-binding
-  namespace: kube-system
+  namespace: openebs-zfs-encryption-keys
   labels:
     openebs.io/version: "2.12.0-develop"
     role: "openebs-zfs"
@@ -2921,6 +2939,8 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            - name: OPENEBS_ENCRYPTION_KEYS_NAMESPACE
+              value: "openebs-zfs-encryption-keys"
             - name: ALLOWED_TOPOLOGIES
               value: "All"
             - name: GODEBUG
@@ -3089,6 +3109,8 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            - name: OPENEBS_ENCRYPTION_KEYS_NAMESPACE
+              value: "openebs-zfs-encryption-keys"
             - name: OPENEBS_IO_INSTALLER_TYPE
               value: "zfs-operator"
             - name: OPENEBS_IO_ENABLE_ANALYTICS

@@ -65,7 +65,7 @@ type EncryptionKeyReference struct {
 	Name string `json:"name"`
 
 	// Namespace is the namespace of the Secret: the PVC's namespace for a Secret
-	// referenced by the PVC, the driver namespace for a generated key.
+	// referenced by the PVC, the encryption keys namespace for a generated key.
 	// +kubebuilder:validation:MinLength=1
 	Namespace string `json:"namespace"`
 }

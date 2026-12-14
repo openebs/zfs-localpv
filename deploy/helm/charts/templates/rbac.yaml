@@ -175,13 +175,14 @@ roleRef:
 ---
 # Auto mode (autoCreateEncryptionKey): the node agent creates a volume's key
 # Secret right before creating its dataset, and deletes it once the dataset is
-# destroyed. Those Secrets live in the driver's own namespace, so the write
-# verbs are granted there only, not cluster-wide.
+# destroyed. The write verbs are only granted in the namespace of the keys,
+# which holds no privileged ServiceAccount: in the driver namespace, they would
+# let the node create a token Secret for one of them.
 kind: Role
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
   name: openebs-zfs-node-secrets-role
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ .Values.encryptionKeys.namespace }}
   labels:
     {{- include "zfslocalpv.zfsNode.labels" . | nindent 4 }}
 rules:
@@ -193,7 +194,7 @@ kind: RoleBinding
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
   name: openebs-zfs-node-secrets-binding
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ .Values.encryptionKeys.namespace }}
   labels:
     {{- include "zfslocalpv.zfsNode.labels" . | nindent 4 }}
 subjects:

@@ -33,12 +33,29 @@ const (
 	AutoKeySecretLabel = "encryption.openebs.io/auto-managed"
 	// autoKeySecretLabelValue is the value of AutoKeySecretLabel.
 	autoKeySecretLabelValue = "true"
-	// AutoKeyVolumeLabel records the volume a driver-managed key belongs to.
-	AutoKeyVolumeLabel = "encryption.openebs.io/volume"
 	// autoKeyVolumeField repeats the volume name in the Secret data, for tools that
 	// back the keys up to a KMS (a PushSecret template only sees the data).
 	autoKeyVolumeField = "volume"
+
+	// EncryptionKeysNamespaceKey is the environment variable naming the namespace
+	// of the generated keys.
+	EncryptionKeysNamespaceKey = "OPENEBS_ENCRYPTION_KEYS_NAMESPACE"
+	// DefaultEncryptionKeysNamespace is the namespace of the generated keys when
+	// EncryptionKeysNamespaceKey is not set.
+	DefaultEncryptionKeysNamespace = "openebs-zfs-encryption-keys"
 )
+
+// EncryptionKeysNamespace is the namespace of the generated keys. It is not the
+// driver namespace: the node may create Secrets there, and a namespace without
+// privileged ServiceAccounts keeps it from creating a token for one of them.
+var EncryptionKeysNamespace = encryptionKeysNamespace()
+
+func encryptionKeysNamespace() string {
+	if ns := os.Getenv(EncryptionKeysNamespaceKey); ns != "" {
+		return ns
+	}
+	return DefaultEncryptionKeysNamespace
+}
 
 var (
 	kubeClientMu sync.Mutex
@@ -83,17 +100,10 @@ func autoKeySecretName(volName string) string {
 // reuses the Secret if it already exists (e.g. on a retry).
 func provisionAutoKeySecret(ctx context.Context, client kubernetes.Interface, namespace, volName string) (string, string, error) {
 	name := autoKeySecretName(volName)
-	if existing, err := client.CoreV1().Secrets(namespace).Get(
-		ctx, name, metav1.GetOptions{}); err == nil {
-		// never adopt a Secret the driver did not create
-		if existing.Labels[AutoKeySecretLabel] != autoKeySecretLabelValue {
-			return "", "", fmt.Errorf(
-				"zfs: secret %s/%s already exists and is not driver-managed (missing %s=true label); refusing to reuse it",
-				namespace, name, AutoKeySecretLabel)
-		}
+	if err := reuseAutoKeySecret(ctx, client, namespace, name); err == nil {
 		return name, namespace, nil
 	} else if !k8serrors.IsNotFound(err) {
-		return "", "", fmt.Errorf("zfs: get auto key secret %s/%s: %w", namespace, name, err)
+		return "", "", err
 	}
 
 	key, err := generateHexKey()
@@ -108,7 +118,6 @@ func provisionAutoKeySecret(ctx context.Context, client kubernetes.Interface, na
 			Namespace: namespace,
 			Labels: map[string]string{
 				AutoKeySecretLabel: autoKeySecretLabelValue,
-				AutoKeyVolumeLabel: volName,
 			},
 		},
 		Immutable: &immutable,
@@ -121,12 +130,41 @@ func provisionAutoKeySecret(ctx context.Context, client kubernetes.Interface, na
 	if _, err := client.CoreV1().Secrets(namespace).Create(
 		ctx, secret, metav1.CreateOptions{}); err != nil {
 		if k8serrors.IsAlreadyExists(err) {
+			// created meanwhile, maybe by someone else: same checks as above
+			if err := reuseAutoKeySecret(ctx, client, namespace, name); err != nil {
+				return "", "", err
+			}
 			return name, namespace, nil
 		}
 		return "", "", fmt.Errorf("zfs: create auto key secret %s/%s: %w", namespace, name, err)
 	}
 	klog.Infof("zfs: created the encryption key secret %s/%s for volume %s", namespace, name, volName)
 	return name, namespace, nil
+}
+
+// reuseAutoKeySecret checks that the existing Secret namespace/name is a
+// driver-managed key, which can then be reused (e.g. on a retry). It returns the
+// NotFound error of the API when there is no such Secret.
+func reuseAutoKeySecret(ctx context.Context, client kubernetes.Interface, namespace, name string) error {
+	existing, err := client.CoreV1().Secrets(namespace).Get(ctx, name, metav1.GetOptions{})
+	if k8serrors.IsNotFound(err) {
+		return err
+	}
+	if err != nil {
+		return fmt.Errorf("zfs: get auto key secret %s/%s: %w", namespace, name, err)
+	}
+	// never adopt a Secret the driver did not create
+	if !isAutoKeySecret(existing) {
+		return fmt.Errorf(
+			"zfs: secret %s/%s already exists and is not driver-managed (missing %s=true label); refusing to reuse it",
+			namespace, name, AutoKeySecretLabel)
+	}
+	return nil
+}
+
+// isAutoKeySecret reports whether s carries the label of a driver-managed key.
+func isAutoKeySecret(s *corev1.Secret) bool {
+	return s.Labels[AutoKeySecretLabel] == autoKeySecretLabelValue
 }
 
 // AutoKeySecretName returns the name of the Secret holding a volume's generated key.
@@ -138,7 +176,7 @@ func AutoKeySecretName(volName string) string {
 // shares its source's key and does not own it.
 func ownsAutoKeySecret(vol *apis.ZFSVolume) bool {
 	ref := vol.Spec.EncryptionKeyRef
-	return ref != nil && ref.Namespace == OpenEBSNamespace && ref.Name == autoKeySecretName(vol.Name)
+	return ref != nil && ref.Namespace == EncryptionKeysNamespace && ref.Name == autoKeySecretName(vol.Name)
 }
 
 // EnsureAutoKeySecret creates the generated key of vol, right before its dataset.
@@ -152,7 +190,7 @@ func EnsureAutoKeySecret(vol *apis.ZFSVolume) error {
 	}
 	ctx, cancel := apiContext()
 	defer cancel()
-	_, _, err = provisionAutoKeySecret(ctx, client, OpenEBSNamespace, vol.Name)
+	_, _, err = provisionAutoKeySecret(ctx, client, EncryptionKeysNamespace, vol.Name)
 	return err
 }
 
@@ -185,7 +223,7 @@ func deleteAutoKeySecret(vol *apis.ZFSVolume) error {
 	}
 	ctx, cancel := apiContext()
 	defer cancel()
-	return removeAutoKeySecret(ctx, client, OpenEBSNamespace, vol.Name)
+	return removeAutoKeySecret(ctx, client, EncryptionKeysNamespace, vol.Name)
 }
 
 // datasetMissing reports whether dataset is absent from the datasets under scope,
@@ -218,7 +256,7 @@ func removeAutoKeySecret(ctx context.Context, client kubernetes.Interface, names
 	if err != nil {
 		return fmt.Errorf("zfs: get auto key secret %s/%s: %w", namespace, name, err)
 	}
-	if s.Labels[AutoKeySecretLabel] != autoKeySecretLabelValue {
+	if !isAutoKeySecret(s) {
 		// Never delete a Secret the driver did not create.
 		klog.Warningf("zfs: secret %s/%s is not driver-managed (missing %s=true label); leaving it in place",
 			namespace, name, AutoKeySecretLabel)
@@ -250,9 +288,31 @@ func UsesManagedKey(vol *apis.ZFSVolume) bool {
 	return vol.Spec.EncryptionKeyRef != nil
 }
 
-// ValidateEncryptionSecret checks that the Secret exists and holds a valid key.
+// ValidateEncryptionSecret checks that the Secret named by a PVC exists and holds
+// a valid key. A generated key is refused: it belongs to the volume it was
+// generated for, and is deleted with it.
 func ValidateEncryptionSecret(ctx context.Context, name, namespace string) error {
-	_, err := fetchKeyFromSecret(ctx, namespace, name)
+	if name == "" || namespace == "" {
+		return fmt.Errorf("zfs: no encryption key secret referenced")
+	}
+	client, err := getKubeClient()
+	if err != nil {
+		return err
+	}
+	return validateEncryptionSecretWithClient(ctx, client, name, namespace)
+}
+
+// validateEncryptionSecretWithClient is ValidateEncryptionSecret with a given client.
+func validateEncryptionSecretWithClient(ctx context.Context, client kubernetes.Interface, name, namespace string) error {
+	secret, err := client.CoreV1().Secrets(namespace).Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		return fmt.Errorf("zfs: get encryption key secret %s/%s: %w", namespace, name, err)
+	}
+	if isAutoKeySecret(secret) {
+		return fmt.Errorf("zfs: secret %s/%s is the generated key of another volume (%s=true), "+
+			"and is deleted with it: it cannot be named by a PVC", namespace, name, AutoKeySecretLabel)
+	}
+	_, err = keyFromSecret(secret)
 	return err
 }
 

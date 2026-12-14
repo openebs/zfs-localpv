@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 )
@@ -61,6 +62,12 @@ func fetchKeyFromSecretWithClient(ctx context.Context, client kubernetes.Interfa
 	if err != nil {
 		return "", fmt.Errorf("zfs: get encryption key secret %s/%s: %w", namespace, name, err)
 	}
+	return keyFromSecret(secret)
+}
+
+// keyFromSecret returns the key held by secret, once validated.
+func keyFromSecret(secret *corev1.Secret) (string, error) {
+	namespace, name := secret.Namespace, secret.Name
 	raw, ok := secret.Data[encryptionSecretKeyField]
 	if !ok {
 		return "", fmt.Errorf("zfs: encryption key secret %s/%s has no %q data key",

@@ -120,7 +120,7 @@ spec:
                   namespace:
                     description: |-
                       Namespace is the namespace of the Secret: the PVC's namespace for a Secret
-                      referenced by the PVC, the driver namespace for a generated key.
+                      referenced by the PVC, the encryption keys namespace for a generated key.
                     minLength: 1
                     type: string
                 required:
@@ -357,7 +357,7 @@ spec:
                   namespace:
                     description: |-
                       Namespace is the namespace of the Secret: the PVC's namespace for a Secret
-                      referenced by the PVC, the driver namespace for a generated key.
+                      referenced by the PVC, the encryption keys namespace for a generated key.
                     minLength: 1
                     type: string
                 required:

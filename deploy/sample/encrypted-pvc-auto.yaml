@@ -5,7 +5,8 @@
 #   * The StorageClass sets encryption + autoCreateEncryptionKey: "true".
 #   * Right before creating the dataset, the node agent generates a 32-byte hex
 #     key and stores it in an immutable Secret it manages (zfs-enc-<volume-id>,
-#     in the OpenEBS namespace, labelled encryption.openebs.io/auto-managed=true).
+#     in the namespace of the generated keys, openebs-zfs-encryption-keys by
+#     default, labelled encryption.openebs.io/auto-managed=true).
 #   * The key is fed over stdin to create the dataset and to load-key at mount.
 #     The node deletes the Secret only after the dataset is destroyed.
 #

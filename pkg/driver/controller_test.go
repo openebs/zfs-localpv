@@ -148,6 +148,39 @@ func TestCloneKeyConflict(t *testing.T) {
 	}
 }
 
+func TestCloneAutoKeyConflict(t *testing.T) {
+	src := &zfsapi.EncryptionKeyReference{Name: "abc", Namespace: "apps"}
+	assert.NoError(t, cloneAutoKeyConflict(src, true), "auto on a source with a per-volume key: shares it")
+	assert.NoError(t, cloneAutoKeyConflict(nil, false), "no auto, source without key: unchanged")
+	assert.NoError(t, cloneAutoKeyConflict(src, false))
+	assert.Error(t, cloneAutoKeyConflict(nil, true), "auto on a source without per-volume key: refused")
+}
+
+func TestAutoCreateEncryptionKey(t *testing.T) {
+	tests := map[string]struct {
+		params  map[string]string
+		want    bool
+		wantErr bool
+	}{
+		"unset":          {params: map[string]string{}},
+		"true":           {params: map[string]string{"autoCreateEncryptionKey": "true"}, want: true},
+		"lower-case key": {params: map[string]string{"autocreateencryptionkey": "true"}, want: true},
+		"false":          {params: map[string]string{"autoCreateEncryptionKey": "false"}},
+		"not a boolean":  {params: map[string]string{"autoCreateEncryptionKey": "yes"}, wantErr: true},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			got, err := autoCreateEncryptionKey(test.params)
+			if test.wantErr {
+				assert.Equal(t, codes.InvalidArgument, status.Code(err))
+				return
+			}
+			assert.NoError(t, err)
+			assert.Equal(t, test.want, got)
+		})
+	}
+}
+
 func TestGetPVC(t *testing.T) {
 	const uid = "0f3a8c2e-6b1d-4e57-9a40-2d6c5b7e8f91"
 	indexer := cache.NewIndexer(cache.MetaNamespaceKeyFunc, cache.Indexers{cache.NamespaceIndex: cache.MetaNamespaceIndexFunc})
@@ -224,7 +257,7 @@ func TestVolumeKeySource(t *testing.T) {
 		return nil
 	}
 
-	auto := volumeKey{"zfs-enc-pvc-" + uid, zfs.OpenEBSNamespace, "on"}
+	auto := volumeKey{"zfs-enc-pvc-" + uid, zfs.EncryptionKeysNamespace, "on"}
 	tests := map[string]struct {
 		encryption, pvc string
 		autoCreate      bool
