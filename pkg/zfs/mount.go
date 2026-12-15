@@ -101,13 +101,15 @@ func umountVolume(mounter mount.Interface, vol *apis.ZFSVolume, targetPath strin
 		return err
 	}
 
-	// device has already been un-mounted, return successful
+	// The device has already been un-mounted, but the target path is part of
+	// the unpublish as well. A retry that arrives once the unmount has landed
+	// and the removal has not reaches this branch, so still remove the target.
 	if len(dev) == 0 || ref == 0 {
 		klog.Warningf(
 			"Warning: Unmount skipped because volume %s not mounted: %v",
 			vol.Name, targetPath,
 		)
-		return nil
+		return removeTargetPath(mounter, vol, targetPath)
 	}
 
 	if pathExists, pathErr := mount.PathExists(targetPath); pathErr != nil {
@@ -140,16 +142,25 @@ func umountVolume(mounter mount.Interface, vol *apis.ZFSVolume, targetPath strin
 		)
 	}
 
-	// Removing the target path is part of the unpublish, so a failure has to
-	// reach the caller: kubelet only retries NodeUnpublishVolume on an error,
-	// and a target left behind breaks the next NodePublishVolume.
-	if err := mount.CleanupMountPoint(targetPath, mounter, false); err != nil {
-		klog.Errorf("zfspv: failed to remove mount path vol %s err : %v", vol.Name, err)
+	if err := removeTargetPath(mounter, vol, targetPath); err != nil {
 		return err
 	}
 
 	klog.Infof("umount done %s path %v", vol.Name, targetPath)
 
+	return nil
+}
+
+// removeTargetPath removes the unpublish target path. Removing it is part of
+// the unpublish, so a failure has to reach the caller: kubelet only retries
+// NodeUnpublishVolume on an error, and a target left behind breaks the next
+// NodePublishVolume. CleanupMountPoint treats a path that is already gone as
+// done and returns every other failure.
+func removeTargetPath(mounter mount.Interface, vol *apis.ZFSVolume, targetPath string) error {
+	if err := mount.CleanupMountPoint(targetPath, mounter, false); err != nil {
+		klog.Errorf("zfspv: failed to remove mount path vol %s err : %v", vol.Name, err)
+		return err
+	}
 	return nil
 }
 
