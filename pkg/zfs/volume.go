@@ -93,7 +93,9 @@ var (
 	ZFSBackupGCEnabled bool
 )
 
-func init() {
+// Init sets the driver's configuration from its environment. On the node driver it also fetches NodeID from the
+// Kubernetes API, so it must only be called once the driver's FIPS mode has been checked.
+func Init() {
 	var err error
 
 	OpenEBSNamespace = os.Getenv(OpenEBSNamespaceKey)
