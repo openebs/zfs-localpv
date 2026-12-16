@@ -228,10 +228,11 @@ analytics:
 
 security:
   fips:
-    # -- Run the zfs-localpv driver in FIPS mode, ensuring only FIPS-compliant cryptography is used
-    # (GODEBUG=fips140=on and OpenSSL with only its FIPS provider, else GODEBUG=fips140=off and OPENSSL_CONF
-    # pointing to the stock OpenSSL config). In FIPS mode its TLS connections, e.g. to the Kubernetes API
-    # server, only negotiate FIPS-approved versions, cipher suites and curves.
+    # -- Run the zfs-localpv driver in FIPS 140-3 mode (GODEBUG=fips140=on and OpenSSL with only its FIPS provider,
+    # else GODEBUG=fips140=off and OPENSSL_CONF pointing to the stock OpenSSL config), and pass it --enable-fips=true,
+    # so that it fails to start if it isn't in FIPS mode, e.g. with an image older than v2.12.0. In FIPS mode its TLS
+    # connections, e.g. to the Kubernetes API server, only negotiate FIPS-approved versions, cipher suites and curves.
+    # See docs/fips.md
     enabled: false
     # -- With enabled, enforce FIPS mode: GODEBUG=fips140=only instead of on, so non-approved Go cryptography returns
     # errors or panics instead of being allowed.
