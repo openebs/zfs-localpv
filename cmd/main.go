@@ -44,7 +44,7 @@ func main() {
 	klog.InitFlags(nil)
 	_ = flag.CommandLine.Parse([]string{})
 	var config = config.Default()
-	var showFIPS bool
+	var fipsInfo, supportsFIPS bool
 
 	cmd := &cobra.Command{
 		Use:   "zfs-driver",
@@ -52,22 +52,40 @@ func main() {
 		Long: `provisions and deprovisions the volume
 		    on the node which has zfs pool configured.`,
 		Run: func(cmd *cobra.Command, args []string) {
-			if showFIPS {
+			if cmd.Flags().Changed("supports-fips") {
+				if err := checkFIPS(supportsFIPS); err != nil {
+					_, _ = fmt.Fprintln(os.Stderr, err)
+					os.Exit(1)
+				}
+			}
+			if fipsInfo {
 				printFIPS()
 				return
+			}
+			zfs.Init()
+			if !cmd.Flags().Changed("nodename") {
+				config.Nodename = zfs.NodeID
 			}
 			run(config)
 		},
 	}
 
 	cmd.Flags().BoolVar(
-		&showFIPS, "fips", false, "Displays the Go FIPS 140-3 mode and Cryptographic Module, and exits",
+		&fipsInfo, "fips-info", false, "Displays the Go FIPS 140-3 mode and Cryptographic Module, and exits",
+	)
+
+	cmd.Flags().BoolVar(
+		&supportsFIPS, "supports-fips", false,
+		"Whether the driver must run in FIPS 140-3 mode, which is set by GODEBUG=fips140: exits with an error "+
+			"if its FIPS mode doesn't match. Unset, the FIPS mode isn't checked",
 	)
 
 	cmd.Flags().AddGoFlagSet(flag.CommandLine)
 
 	cmd.PersistentFlags().StringVar(
-		&config.Nodename, "nodename", zfs.NodeID, "Nodename to identify the node running this driver",
+		&config.Nodename, "nodename", "",
+		"Nodename to identify the node running this driver, defaults to the node's "+zfs.ZFSTopologyKey+
+			" label, else OPENEBS_NODE_NAME",
 	)
 
 	cmd.PersistentFlags().StringVar(
@@ -127,6 +145,18 @@ func cmvp() string {
 		return c
 	}
 	return "none known"
+}
+
+// checkFIPS returns an error if the driver's Go FIPS 140-3 mode isn't the one requested by --supports-fips. The mode
+// can't be changed at runtime: it's set on startup by GODEBUG=fips140.
+func checkFIPS(enable bool) error {
+	if fips140.Enabled() == enable {
+		return nil
+	}
+	if enable {
+		return fmt.Errorf("--supports-fips=true, but the driver isn't in FIPS 140-3 mode: set GODEBUG=fips140=on")
+	}
+	return fmt.Errorf("--supports-fips=false, but the driver is in FIPS 140-3 mode: set GODEBUG=fips140=off")
 }
 
 // printFIPS prints the Go FIPS 140-3 mode, and the Go Cryptographic Module the driver was built with.
