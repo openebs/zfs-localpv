@@ -108,6 +108,13 @@ zfsNode:
   allowedTopologyKeys: "All"
   initContainers: []
   additionalVolumes: {}
+  # Extra volumeMounts for the openebs-zfs-plugin container, e.g. to mount
+  # one of the additionalVolumes. Rendered through tpl.
+  # additionalVolumeMounts:
+  #   - name: selinux-config
+  #     mountPath: /etc/selinux
+  #     readOnly: true
+  additionalVolumeMounts: []
   # Pod's DNS policy
   # dnsPolicy:
 
@@ -119,6 +126,8 @@ zfsController:
   logLevel: null
   initContainers: []
   additionalVolumes: {}
+  # Extra volumeMounts for the openebs-zfs-plugin container. Rendered through tpl.
+  additionalVolumeMounts: []
   replicas: 1
   resizer:
     name: "csi-resizer"
