@@ -27,6 +27,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	corelisters "k8s.io/client-go/listers/core/v1"
 	"k8s.io/client-go/tools/cache"
 
@@ -147,6 +148,39 @@ func TestCloneKeyConflict(t *testing.T) {
 	}
 }
 
+func TestCloneAutoKeyConflict(t *testing.T) {
+	src := &zfsapi.EncryptionKeyReference{Name: "abc", Namespace: "apps"}
+	assert.NoError(t, cloneAutoKeyConflict(src, true), "auto on a source with a per-volume key: shares it")
+	assert.NoError(t, cloneAutoKeyConflict(nil, false), "no auto, source without key: unchanged")
+	assert.NoError(t, cloneAutoKeyConflict(src, false))
+	assert.Error(t, cloneAutoKeyConflict(nil, true), "auto on a source without per-volume key: refused")
+}
+
+func TestAutoCreateEncryptionKey(t *testing.T) {
+	tests := map[string]struct {
+		params  map[string]string
+		want    bool
+		wantErr bool
+	}{
+		"unset":          {params: map[string]string{}},
+		"true":           {params: map[string]string{"autoCreateEncryptionKey": "true"}, want: true},
+		"lower-case key": {params: map[string]string{"autocreateencryptionkey": "true"}, want: true},
+		"false":          {params: map[string]string{"autoCreateEncryptionKey": "false"}},
+		"not a boolean":  {params: map[string]string{"autoCreateEncryptionKey": "yes"}, wantErr: true},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			got, err := autoCreateEncryptionKey(test.params)
+			if test.wantErr {
+				assert.Equal(t, codes.InvalidArgument, status.Code(err))
+				return
+			}
+			assert.NoError(t, err)
+			assert.Equal(t, test.want, got)
+		})
+	}
+}
+
 func TestGetPVC(t *testing.T) {
 	const uid = "0f3a8c2e-6b1d-4e57-9a40-2d6c5b7e8f91"
 	indexer := cache.NewIndexer(cache.MetaNamespaceKeyFunc, cache.Indexers{cache.NamespaceIndex: cache.MetaNamespaceIndexFunc})
@@ -223,19 +257,25 @@ func TestVolumeKeySource(t *testing.T) {
 		return nil
 	}
 
+	auto := volumeKey{"zfs-enc-pvc-" + uid, zfs.EncryptionKeysNamespace, "on"}
 	tests := map[string]struct {
 		encryption, pvc string
+		autoCreate      bool
 		want            volumeKey
 		code            codes.Code
 	}{
-		"key, encryption unset: enabled":  {"", "keyed", volumeKey{"k1", "apps", "on"}, codes.OK},
-		"key, cipher kept":                {"aes-128-gcm", "keyed", volumeKey{"k1", "apps", "aes-128-gcm"}, codes.OK},
-		"key, encryption off: refused":    {"off", "keyed", volumeKey{}, codes.InvalidArgument},
-		"no key":                          {"", "plain", volumeKey{encryption: ""}, codes.OK},
-		"no key, encrypted":               {"on", "plain", volumeKey{encryption: "on"}, codes.OK},
-		"typo":                            {"offf", "plain", volumeKey{}, codes.InvalidArgument},
-		"unknown PVC, encrypted: refused": {"aes-256-gcm", "", volumeKey{}, codes.FailedPrecondition},
-		"unknown PVC, not encrypted":      {"off", "", volumeKey{encryption: "off"}, codes.OK},
+		"key, encryption unset: enabled":  {"", "keyed", false, volumeKey{"k1", "apps", "on"}, codes.OK},
+		"key, cipher kept":                {"aes-128-gcm", "keyed", false, volumeKey{"k1", "apps", "aes-128-gcm"}, codes.OK},
+		"key, encryption off: refused":    {"off", "keyed", false, volumeKey{}, codes.InvalidArgument},
+		"no key":                          {"", "plain", false, volumeKey{encryption: ""}, codes.OK},
+		"no key, encrypted":               {"on", "plain", false, volumeKey{encryption: "on"}, codes.OK},
+		"typo":                            {"offf", "plain", false, volumeKey{}, codes.InvalidArgument},
+		"unknown PVC, encrypted: refused": {"aes-256-gcm", "", false, volumeKey{}, codes.FailedPrecondition},
+		"unknown PVC, not encrypted":      {"off", "", false, volumeKey{encryption: "off"}, codes.OK},
+		"auto, encryption unset: enabled": {"", "plain", true, auto, codes.OK},
+		"auto, encryption off: refused":   {"off", "plain", true, volumeKey{}, codes.InvalidArgument},
+		"auto and key: the key wins":      {"on", "keyed", true, volumeKey{"k1", "apps", "on"}, codes.OK},
+		"auto, unknown PVC: refused":      {"", "", true, volumeKey{}, codes.FailedPrecondition},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -243,7 +283,8 @@ func TestVolumeKeySource(t *testing.T) {
 			if test.pvc == "" {
 				ns = ""
 			}
-			key, err := volumeKeySource(context.Background(), "pvc-"+uid, test.encryption, ns, test.pvc)
+			key, err := volumeKeySource(context.Background(), "pvc-"+uid, test.encryption, test.autoCreate,
+				types.NamespacedName{Namespace: ns, Name: test.pvc})
 			assert.Equal(t, test.code, status.Code(err), "%v", err)
 			if err == nil {
 				assert.Equal(t, test.want, key)

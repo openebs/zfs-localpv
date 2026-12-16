@@ -19,6 +19,7 @@ import (
 	k8serror "k8s.io/apimachinery/pkg/api/errors"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/types"
 	kubeinformers "k8s.io/client-go/informers"
 	"k8s.io/client-go/kubernetes"
 	corelisters "k8s.io/client-go/listers/core/v1"
@@ -296,17 +297,20 @@ type volumeKey struct {
 }
 
 // volumeKeySource returns the key source of the new volume volName, from the
-// encryption parameter of its StorageClass and the annotation of its PVC
-// pvcNamespace/pvcName. A key Secret named by the PVC enables encryption, with
-// the default cipher, when the StorageClass leaves it unset; it is refused when
-// the StorageClass sets `encryption: off`.
-func volumeKeySource(ctx context.Context, volName, encryption, pvcNamespace, pvcName string) (volumeKey, error) {
+// encryption and autoCreateEncryptionKey parameters of its StorageClass and the
+// annotation of its PVC pvcRef: the Secret named by the PVC, else a generated
+// key with autoCreate. A key source enables encryption, with the default
+// cipher, when the StorageClass leaves it unset; it is refused when the
+// StorageClass sets `encryption: off`.
+func volumeKeySource(ctx context.Context, volName, encryption string, autoCreate bool,
+	pvcRef types.NamespacedName) (volumeKey, error) {
+	pvcNamespace, pvcName := pvcRef.Namespace, pvcRef.Name
 	key := volumeKey{encryption: encryption}
 	if err := zfs.ValidateEncryption(encryption); err != nil {
 		return key, status.Error(codes.InvalidArgument, err.Error())
 	}
 	if pvcName == "" || pvcNamespace == "" {
-		if zfs.EncryptionEnabled(encryption) {
+		if zfs.EncryptionEnabled(encryption) || autoCreate {
 			// the PVC may name its own key: never guess
 			return key, status.Errorf(codes.FailedPrecondition,
 				"volume %s is encrypted but its PVC is unknown, so its %q annotation cannot be read: "+
@@ -327,18 +331,27 @@ func volumeKeySource(ctx context.Context, volName, encryption, pvcNamespace, pvc
 		return key, status.Errorf(codes.InvalidArgument, "pvc %s/%s: %s",
 			pvcNamespace, pvcName, err.Error())
 	}
-	if name == "" {
+	if name == "" && !autoCreate {
 		return key, nil
 	}
 	switch encryption {
 	case "off":
 		// fail closed: never create a plaintext volume when a key is requested
 		return key, status.Errorf(codes.InvalidArgument,
-			"pvc %s/%s names the encryption key Secret %s but the StorageClass sets "+
-				"'encryption: off'; refusing to create an unencrypted volume",
-			pvcNamespace, pvcName, name)
+			"an encryption key source was requested (secret-name annotation or "+
+				"autoCreateEncryptionKey) but the StorageClass sets 'encryption: off'; "+
+				"refusing to create an unencrypted volume")
 	case "":
 		key.encryption = "on"
+	}
+	if name != "" && autoCreate {
+		klog.Warningf("zfs: volume %s has multiple encryption key sources set (annotation and auto); "+
+			"applying precedence Secret > auto", volName)
+	}
+	if name == "" {
+		// the node creates the key right before the dataset
+		key.secretName, key.secretNamespace = zfs.AutoKeySecretName(volName), zfs.EncryptionKeysNamespace
+		return key, nil
 	}
 	// fail fast on a missing or malformed key
 	if err := validateEncryptionSecret(ctx, name, pvcNamespace); err != nil {
@@ -407,7 +420,12 @@ func CreateZFSVolume(ctx context.Context, req *csi.CreateVolumeRequest) (*zfsapi
 		}
 	}
 
-	key, err := volumeKeySource(ctx, volName, encr, pvcNamespace, pvcName)
+	autoCreate, err := autoCreateEncryptionKey(parameters)
+	if err != nil {
+		return nil, err
+	}
+	key, err := volumeKeySource(ctx, volName, encr, autoCreate,
+		types.NamespacedName{Namespace: pvcNamespace, Name: pvcName})
 	if err != nil {
 		return nil, err
 	}
@@ -579,6 +597,21 @@ func CreateZFSVolume(ctx context.Context, req *csi.CreateVolumeRequest) (*zfsapi
 		"not able to provision the volume, nodes %v, err : %s", prfList, err.Error())
 }
 
+// autoCreateEncryptionKey returns the autoCreateEncryptionKey parameter of a
+// StorageClass, false when unset.
+func autoCreateEncryptionKey(parameters map[string]string) (bool, error) {
+	v := helpers.GetInsensitiveParameter(&parameters, "autoCreateEncryptionKey")
+	if v == "" {
+		return false, nil
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, status.Errorf(codes.InvalidArgument,
+			"invalid value %q for autoCreateEncryptionKey: use \"true\" or \"false\"", v)
+	}
+	return b, nil
+}
+
 // cloneKeyConflict returns an error when a clone's or a restore's PVC names
 // another key than its source's: a clone always uses its source's key.
 func cloneKeyConflict(src *zfsapi.EncryptionKeyReference, annotations map[string]string, pvcNamespace string) error {
@@ -593,13 +626,29 @@ func cloneKeyConflict(src *zfsapi.EncryptionKeyReference, annotations map[string
 	return nil
 }
 
+// cloneAutoKeyConflict returns an error when the StorageClass of a clone or a
+// restore asks for a generated key while its source has no per-volume key: the
+// clone would share its source's encryption, or lack of it, not get a key.
+func cloneAutoKeyConflict(src *zfsapi.EncryptionKeyReference, autoCreate bool) error {
+	if autoCreate && src == nil {
+		return fmt.Errorf("the StorageClass sets autoCreateEncryptionKey, but the source " +
+			"has no per-volume key, and a clone or a restore always uses its source's key")
+	}
+	return nil
+}
+
 // checkCloneKeySource rejects a new clone or restore whose PVC names another key
-// than its source's: volName is the new volume, src the key reference of its
-// source volume or snapshot (a snapshot keeps its own copy, so a restore does
-// not depend on the source PVC or volume), and pvcNamespace/pvcName the PVC of
-// the new volume.
+// than its source's, or whose StorageClass sets autoCreate while its source has
+// no per-volume key: a clone always uses its source's key. volName is the new
+// volume, src the key reference of its source volume or snapshot (a snapshot
+// keeps its own copy, so a restore does not depend on the source PVC or volume),
+// and pvcRef the PVC of the new volume.
 func checkCloneKeySource(ctx context.Context, volName string, src *zfsapi.EncryptionKeyReference,
-	pvcNamespace, pvcName string) error {
+	autoCreate bool, pvcRef types.NamespacedName) error {
+	if err := cloneAutoKeyConflict(src, autoCreate); err != nil {
+		return status.Errorf(codes.InvalidArgument, "clone: %s", err.Error())
+	}
+	pvcNamespace, pvcName := pvcRef.Namespace, pvcRef.Name
 	if pvcName == "" || pvcNamespace == "" {
 		return nil
 	}
@@ -656,7 +705,12 @@ func CreateVolClone(ctx context.Context, req *csi.CreateVolumeRequest, srcVol st
 		return nil, status.Error(codes.Internal, "clone: volume size is not matching")
 	}
 
-	if err := checkCloneKeySource(ctx, volName, vol.Spec.EncryptionKeyRef, pvcNamespace, pvcName); err != nil {
+	autoCreate, err := autoCreateEncryptionKey(parameters)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkCloneKeySource(ctx, volName, vol.Spec.EncryptionKeyRef, autoCreate,
+		types.NamespacedName{Namespace: pvcNamespace, Name: pvcName}); err != nil {
 		return nil, err
 	}
 
@@ -739,7 +793,12 @@ func CreateSnapClone(ctx context.Context, req *csi.CreateVolumeRequest, snapshot
 	}
 
 	// a snapshot carries its volume's spec, key source included
-	if err := checkCloneKeySource(ctx, volName, snap.Spec.EncryptionKeyRef, pvcNamespace, pvcName); err != nil {
+	autoCreate, err := autoCreateEncryptionKey(parameters)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkCloneKeySource(ctx, volName, snap.Spec.EncryptionKeyRef, autoCreate,
+		types.NamespacedName{Namespace: pvcNamespace, Name: pvcName}); err != nil {
 		return nil, err
 	}
 
