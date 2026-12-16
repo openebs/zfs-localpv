@@ -87,6 +87,9 @@ spec:
             - "--nodename=$(OPENEBS_NODE_NAME)"
             - "--endpoint=$(OPENEBS_CSI_ENDPOINT)"
             - "--plugin=$(OPENEBS_NODE_DRIVER)"
+            {{- if eq (include "zfslocalpv.zfsPlugin.fipsEnabled" .) "true" }}
+            - "--enable-fips=true"
+            {{- end }}
             {{- range $fstype, $options := .Values.zfsNode.defaultFormatOptions }}
             {{- if $options }}
             - "--default-format-options={{ $fstype }}={{ $options }}"
