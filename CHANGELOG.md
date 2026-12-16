@@ -40,6 +40,13 @@ to `false`, the chart now sets `priorityClass.name` as the pods'
 be used. Before, the name was ignored and the pods got no priority class. The
 default values render the same as before.
 
+ - Chart extra volumeMounts for the ZFS plugin
+The Helm chart now accepts `zfsNode.additionalVolumeMounts` and
+`zfsController.additionalVolumeMounts`, so a volume added through
+`additionalVolumes` can be mounted into the `openebs-zfs-plugin` container,
+for example an `/etc/selinux` config so that SELinux mount options are kept on
+hosts such as Talos (#806). The default values render the same as before.
+
  - Pool pattern based volume provisioning
 StorageClasses may now select the ZFS pool with a regular expression, using the
 new `poolpattern` parameter in place of `poolname`, so that a single

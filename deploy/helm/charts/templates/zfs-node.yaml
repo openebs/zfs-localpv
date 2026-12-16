@@ -127,6 +127,9 @@ spec:
               # needed so that any mounts setup inside this container are
               # propagated back to the host machine.
               mountPropagation: "Bidirectional"
+            {{- with .Values.zfsNode.additionalVolumeMounts }}
+            {{- tpl (toYaml .) $ | nindent 12 }}
+            {{- end }}
           resources:
             {{- toYaml .Values.zfsNode.resources | nindent 12 }}
       volumes:
