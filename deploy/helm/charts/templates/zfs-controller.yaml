@@ -177,6 +177,9 @@ spec:
           volumeMounts:
             - name: socket-dir
               mountPath: /var/lib/csi/sockets/pluginproxy/
+            {{- with .Values.zfsController.additionalVolumeMounts }}
+            {{- tpl (toYaml .) $ | nindent 12 }}
+            {{- end }}
           resources:
             {{- toYaml .Values.zfsController.resources | nindent 12 }}
       volumes:
