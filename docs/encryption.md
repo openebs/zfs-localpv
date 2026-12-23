@@ -7,8 +7,9 @@ per PersistentVolume. Two families are available:
   StorageClass, via a `keylocation` file present on every node. See the
   `encryption`, `keyformat`, `keylocation` parameters in
   [storageclasses.md](./storageclasses.md).
-- **Per-volume key** — each PV gets its own key, sourced from a Kubernetes
-  Secret referenced by the PVC.
+- **Per-volume key** — each PV gets its own key, sourced either from a Kubernetes
+  Secret referenced by the PVC (bring your own key), or generated automatically
+  by the driver and stored in a managed Secret.
 
 With per-volume keys, the key material (a 32-byte key encoded as 64 hex
 characters) is **never stored in the ZFSVolume CR or on the node disk**, and is
@@ -25,7 +26,7 @@ encrypted without inspecting the `ZFSVolume` CR:
 
 | Value | Meaning |
 |---|---|
-| `volume` | per-volume key (Secret referenced by the PVC) |
+| `volume` | per-volume key (Secret referenced by the PVC, or generated) |
 | `storageclass` | StorageClass-level key (`keylocation`), shared by every volume of the class |
 | *(absent)* | not encrypted by the driver; the volume may still be encrypted by its pool or parent dataset |
 
@@ -37,12 +38,15 @@ The authoritative source remains the `ZFSVolume` CR (`spec.encryption`,
 - A ZFS pool that supports encryption (OpenZFS >= 0.8).
 - The external-provisioner runs with `--extra-create-metadata=true` (default in
   the shipped manifests) so the controller learns the PVC name/namespace.
-  Without it, an encrypted volume is refused, since its PVC could name a key,
-  and the annotation of a PVC on a StorageClass that leaves `encryption` unset
-  is not seen: its volume is not encrypted.
+  Without it, an encrypted volume is refused, since its PVC could name a key.
+  So is a volume on a StorageClass with `autoCreateEncryptionKey: "true"`.
+  The annotation of a PVC on a StorageClass that leaves `encryption` unset is
+  not seen: its volume is not encrypted.
 - RBAC (already included in the Helm chart / operator YAML): the controller and
   node components can `get` Secrets cluster-wide (the referenced Secret can live
-  in any PVC namespace).
+  in any PVC namespace). For the auto mode, the node agent can also
+  `create`/`delete` Secrets, only in the namespace of the generated keys
+  (`openebs-zfs-encryption-keys` by default).
 
 ---
 
@@ -103,6 +107,9 @@ Notes:
   key: if its PVC carries the annotation naming another Secret, provisioning
   fails with `InvalidArgument`. Velero is not supported, see *Backup and
   restore (Velero): not supported*.
+- The annotation cannot name a generated key (a Secret labelled
+  `encryption.openebs.io/auto-managed=true`): it belongs to its own volume, and
+  is deleted with it. Provisioning fails with `InvalidArgument`.
 
 If the annotation is empty, or references a Secret that is missing or does not
 contain a valid 64-char hex key, provisioning fails immediately with a clear
@@ -160,6 +167,166 @@ changed as usual.
 
 ---
 
+## Auto-generated key (driver-managed)
+
+For zero-configuration per-volume encryption, the driver can generate the key
+itself and store it in a Secret it manages, in a namespace of its own (see *The
+namespace of the generated keys*). This is the
+recommended mode for operators and StatefulSets that create PVCs on their own
+(via `volumeClaimTemplates`): each PVC gets its own unique key with **nothing to
+configure per PVC**.
+
+Opt in on the StorageClass with `autoCreateEncryptionKey: "true"`:
+
+```yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: openebs-zfspv-encrypted-auto
+parameters:
+  poolname: "zfspv-pool"
+  fstype: "ext4"
+  encryption: "aes-256-gcm"
+  autoCreateEncryptionKey: "true"
+provisioner: zfs.csi.openebs.io
+```
+
+Like the annotation, it enables encryption with the default cipher (`on`, i.e.
+`aes-256-gcm`) on a StorageClass that leaves `encryption` unset, and is refused
+with `encryption: off`.
+
+A StatefulSet then just references the StorageClass — every replica's PVC gets
+its own key:
+
+```yaml
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        storageClassName: openebs-zfspv-encrypted-auto
+        accessModes: ["ReadWriteOnce"]
+        resources: { requests: { storage: 10Gi } }
+```
+
+Behaviour — the key lives exactly as long as the data:
+- The node agent generates a 32-byte hex key right before `zfs create` and stores
+  it in an immutable Secret named `zfs-enc-<volume-id>` in the namespace of the
+  generated keys,
+  labelled `encryption.openebs.io/auto-managed=true`. The Secret holds the key
+  under `key`, as in the Secret mode, and the volume name under `volume` (used to
+  back the key up, see below). The generation is idempotent across retries, and a
+  pre-existing Secret of that name without the label is never adopted.
+- The node agent deletes the Secret only after `zfs destroy` succeeded. A
+  provisioning that fails before the dataset exists leaves no Secret behind,
+  unless the node cannot confirm it (see *Leftover generated keys*).
+- Deleting a ZFSVolume **without** destroying its dataset (removing its
+  `zfs.openebs.io/finalizer` first, see
+  [import-existing-volume.md](./import-existing-volume.md)) keeps the key, so the
+  dataset can be imported again later. The imported ZFSVolume must then carry the
+  same `encryption`, `keyformat: hex` and `encryptionKeyRef` (the Secret
+  `zfs-enc-<volume-id>` in the namespace of the generated keys), or the key
+  cannot be loaded at mount.
+- A clone shares its parent's Secret: it never creates nor deletes it. On an
+  auto StorageClass, a clone or a restore of a volume without a per-volume key
+  is refused (`InvalidArgument`): it would share its source's encryption, or
+  lack of it, instead of getting a key.
+
+**Security trade-off:** the key is stored at rest in a Kubernetes Secret (typically in etcd, base64-encoded). Enable
+[etcd encryption at rest](https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/)
+if this matters for your threat model.
+
+### The namespace of the generated keys
+
+The generated keys live in a namespace of their own,
+`openebs-zfs-encryption-keys` by default (Helm value `encryptionKeys.namespace`).
+The chart and the operator YAML create it. It is kept on `helm uninstall`, like the keys it holds.
+
+The node agent may create and delete Secrets in that namespace. Keep it for the
+keys only, without workloads or ServiceAccounts: if it held a privileged
+ServiceAccount, the node agent could create a token for it. This is also why it
+cannot be the driver namespace.
+
+With the Helm chart on Kubernetes >= 1.30, a ValidatingAdmissionPolicy,
+`openebs-zfs-restrict-key-creation`, also limits what the node agent may create
+there: only Opaque Secrets named `zfs-enc-<volume-id>`, with the
+`encryption.openebs.io/auto-managed=true` label.
+
+Each volume references its key in that namespace. Keep `encryptionKeys.namespace`
+unchanged while volumes use generated keys.
+
+### Using both modes on one StorageClass
+
+The two per-volume modes are evaluated in precedence order, so a **single
+StorageClass can serve both "bring your own key" and "auto" users**: the PVC
+annotation (Secret mode) takes precedence, else `autoCreateEncryptionKey: "true"`
+auto-generates a key. A developer who sets the annotation overrides the auto
+behaviour for their PVC. If the annotation is empty or references a missing or
+invalid Secret, or if the PVC cannot be read, provisioning fails (it does
+**not** silently fall back to auto-generation).
+
+### Protecting the generated keys
+
+The managed Secret is the only copy of the generated key (unless you back it up
+to a KMS, see below), so it is protected two ways:
+
+- **`immutable: true`** blocks an accidental `kubectl edit`/patch that would
+  silently corrupt the key and make the volume unmountable.
+- A **ValidatingAdmissionPolicy** shipped with the Helm chart (Kubernetes >= 1.30,
+  `encryptionPolicies.enabled`, on by default) denies the deletion of these
+  Secrets to everyone, cluster-admin included, except the node agent's service
+  account, and denies removing their `encryption.openebs.io/auto-managed` label,
+  which would bypass the policy. Deleting the namespace of the keys therefore
+  fails to remove them as long as the policy is in place. The policy guards against
+  mistakes; it is not a security boundary against cluster administrators, who
+  can lift it.
+
+To delete such a Secret anyway (break-glass, for instance after destroying a
+dataset by hand), annotate it first:
+
+```bash
+kubectl -n openebs-zfs-encryption-keys annotate secret zfs-enc-<volume-id> encryption.openebs.io/allow-key-deletion=true
+kubectl -n openebs-zfs-encryption-keys delete secret zfs-enc-<volume-id>
+```
+
+The policy and its binding carry `helm.sh/resource-policy: keep`, so
+`helm uninstall` leaves them in place and the keys stay protected even without
+the driver. Delete them by hand once no volume uses a generated key anymore.
+
+The policies are not part of the operator YAML (`deploy/zfs-operator.yaml`).
+When installing with it, apply them from the chart as shown in *The annotation
+is immutable*, adding `-n <driver namespace>`. If you changed them, also set
+`serviceAccount.zfsNode.name` and `encryptionKeys.namespace` with `--set`.
+
+### Leftover generated keys
+
+When the creation of a dataset fails, the node deletes its generated key. It
+first checks that the dataset does not exist, and that its ZFSVolume was not
+replaced by a retry, which may already use the key.
+
+When it cannot check, the node keeps the key and logs a warning. This happens
+when `zfs list` fails, or when the controller deleted the ZFSVolume after a
+timeout. The provisioner then retries with the same volume name, and the retry
+reuses the key. A key is only left behind if the PVC is deleted while its
+provisioning keeps failing.
+
+Such a key protects no data. To find the generated keys whose volume has no
+ZFSVolume:
+
+```bash
+for s in $(kubectl -n openebs-zfs-encryption-keys get secret -l encryption.openebs.io/auto-managed=true -o name); do
+  v=${s#secret/zfs-enc-}
+  kubectl -n <driver namespace> get zfsvolume "$v" >/dev/null 2>&1 || echo "$s"
+done
+```
+
+A ZFSVolume deleted without destroying its dataset also keeps its key, on
+purpose. So check on every node that no dataset of that name exists
+(`zfs list -H -o name -r <pool> | grep <volume-id>`), then delete the key with the
+break-glass annotation above.
+
+Full example: [`deploy/sample/encrypted-pvc-auto.yaml`](../deploy/sample/encrypted-pvc-auto.yaml).
+
+---
+
 ## Keeping keys in an external KMS (External Secrets Operator)
 
 The driver only reads keys from Kubernetes Secrets. To keep the source of truth,
@@ -191,6 +358,63 @@ spec:
 With `creationPolicy: Owner`, deleting the `ExternalSecret` deletes the Secret;
 the key itself stays in the KMS.
 
+**Push — back up the generated keys to the KMS (auto mode, key escrow).** A
+single `PushSecret` in the namespace of the generated keys selects them by
+label and copies each key to its own KMS entry, named after its volume
+(`zfs-localpv/<volume-id>` below). ESO applies the same remote reference to every
+Secret a label selector matches, so the template builds a per-volume entry from
+the `volume` and `key` data of each Secret, and `dataTo` pushes it; the Secrets
+themselves are not modified. With `deletionPolicy: None`, the copy stays in the
+KMS after the volume, and thus its Secret, is deleted. Example for a Vault KV v2
+store:
+
+> **Warning:** do not use `deletionPolicy: Delete` with a label selector. Until
+> [external-secrets#7123](https://github.com/external-secrets/external-secrets/issues/7123)
+> is fixed (reproduced with ESO 2.12), each reconcile deletes the KMS entries
+> pushed for the other Secrets the selector matches, so only one key is kept in
+> the KMS at a time.
+
+```yaml
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: zfs-encryption-keys
+  namespace: openebs-zfs-encryption-keys
+spec:
+  refreshInterval: 1m
+  deletionPolicy: None
+  secretStoreRefs:
+    - { kind: ClusterSecretStore, name: vault }
+  selector:
+    secret:
+      selector:
+        matchLabels:
+          encryption.openebs.io/auto-managed: "true"
+  template:
+    templateFrom:
+      - target: Data
+        literal: |
+          backup-{{ .volume }}: '{"key":"{{ .key }}"}'
+  dataTo:
+    - storeRef: { kind: ClusterSecretStore, name: vault }
+      match: { regexp: "^backup-" }
+      rewrite:
+        - regexp: { source: "^backup-(.*)$", target: "zfs-localpv/$1" }
+```
+
+With a Vault store, each KMS entry then holds `{"key": "<64 hex>"}`. The layout
+depends on the ESO provider: the OVHcloud provider, for instance, nests the
+value under the generated entry name, `{"backup-<volume-id>": {"key": "<64 hex>"}}`
+(property `backup-<volume-id>.key`). If a driver-managed Secret is lost while
+its dataset still exists, recreate it from that copy with the same name, labels
+and data (`key`, `volume`) before the volume is mounted again.
+
+Nothing in the driver checks that ESO actually pushed a key, and a `PushSecret`
+status can report entries as synced when they are not
+([external-secrets#7123](https://github.com/external-secrets/external-secrets/issues/7123)).
+Monitor the backup on the KMS side too, for example with a periodic check that
+every driver-managed Secret has its entry in the KMS.
+
 To keep the key material out of etcd, enable
 [etcd encryption at rest with a KMS provider](https://kubernetes.io/docs/tasks/administer-cluster/kms-provider/).
 
@@ -215,8 +439,9 @@ Velero 1.14 and velero-plugin 3.6.0:
 
 Supporting it needs changes outside this driver (an updated Velero plugin) and a
 design for encrypted backups: a raw `zfs send -w` keeps the stream encrypted,
-but restoring it requires the volume's original key. Until then, back up such
-volumes at the application level.
+but restoring it requires the volume's original key, which the auto-generated
+key mode deletes together with the volume unless it was backed up to a KMS (see
+above). Until then, back up such volumes at the application level.
 
 ---
 
@@ -260,7 +485,8 @@ rewrap <pool>/<pv-a> <pool>/<pv-b> &&
 re-encrypted. If the rotation is interrupted, or a `change-key` fails, leave the
 Secret as it is: check which saved key each root accepts
 (`printf '%s' "$KEY" | zfs load-key -n <pool>/<pv-name>`), re-wrap the roots
-still on the old key, and only then put the new key in the Secret.
+still on the old key, and only then put the new key in the Secret. The driver-managed Secrets
+of the auto mode are immutable and are not meant to be rotated.
 
 ---
 
@@ -276,6 +502,11 @@ still on the old key, and only then put the new key in the Secret.
   field from the `ZFSVolume` objects, so the driver no longer knows where the key
   is and those volumes cannot be unlocked at mount. Move their data to other
   volumes before downgrading.
+- The auto mode adds to the chart the namespace of the generated keys, a Role
+  for the node agent in it, and two ValidatingAdmissionPolicies. With the
+  operator YAML, apply the policies by hand (see *Protecting the generated
+  keys*). Keep `encryptionKeys.namespace` unchanged across upgrades while
+  volumes use generated keys.
 
 ---
 
@@ -295,6 +526,14 @@ still on the old key, and only then put the new key in the Secret.
 - The node is granted cluster-wide `get` (not `list`) on Secrets, because a
   referenced Secret can live in any PVC namespace. The controller already has
   `get`/`list` on Secrets (the CSI sidecars need it) and only reads them.
+- The auto mode's `create`/`delete` on Secrets is granted to the node agent
+  only, and only in the namespace of the generated keys
+  (`openebs-zfs-node-secrets-role`). That namespace holds no privileged
+  ServiceAccount, so the node cannot create a token for one. On Kubernetes
+  >= 1.30, the chart also limits it to Opaque Secrets named `zfs-enc-<volume-id>`
+  with the auto-managed label.
+- The node never deletes a Secret without the
+  `encryption.openebs.io/auto-managed=true` label.
 
 ## Limitations
 
@@ -302,6 +541,9 @@ still on the old key, and only then put the new key in the Secret.
   The legacy StorageClass `keyformat` (`passphrase`/`raw`/`hex`) is unaffected.
 - Key rotation is manual (see above) — the driver performs no automatic rotation
   for either the per-volume or the legacy StorageClass encryption.
+- Each volume references its generated key in `encryptionKeys.namespace`. Do
+  not delete that namespace, or change the value, while volumes use generated
+  keys: back the keys up first (see *Keeping keys in an external KMS*).
 - **Backup and restore through Velero are not supported** — see *Backup and
   restore (Velero): not supported*.
 
