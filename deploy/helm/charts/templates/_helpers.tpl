@@ -225,6 +225,26 @@ Concatenates imagepullsecrets and handles different formats (example - secret or
 {{- end -}}
 
 {{/*
+The value of security.fips.<key>, as "true" or "false": global.security.fips.<key> when set (not null or empty), else
+security.fips.<key>, else false. Either can be a string, e.g. with --set-string or quoted in YAML: only "true" (in any
+case) is true. Missing maps, e.g. with helm upgrade --reuse-values from a release before these values, count as unset.
+*/}}
+{{- define "zfslocalpv.zfsPlugin.fipsValue" -}}
+{{- $v := dig "global" "security" "fips" .key nil .root.Values.AsMap -}}
+{{- if or (kindIs "invalid" $v) (eq (toString $v) "") }}{{ $v = dig "security" "fips" .key false .root.Values.AsMap }}{{ end -}}
+{{- ternary "true" "false" (eq (lower (toString $v)) "true") -}}
+{{- end -}}
+
+{{/*
+Whether the zfs-driver containers run in FIPS 140-3 mode: global.security.fips.enabled, else security.fips.enabled.
+With it, the zfs-driver is also passed --supports-fips=true, so that it fails to start if it isn't in FIPS mode, and so
+that images from before FIPS mode was supported fail on the unknown flag, rather than silently running without it.
+*/}}
+{{- define "zfslocalpv.zfsPlugin.fipsEnabled" -}}
+{{- include "zfslocalpv.zfsPlugin.fipsValue" (dict "root" . "key" "enabled") -}}
+{{- end -}}
+
+{{/*
 FIPS 140-3 mode of the zfs-driver containers. The image defaults to it, for both Go and OpenSSL (only the FIPS + base
 providers), and when security.fips.enabled isn't set both run as without FIPS: GODEBUG=fips140=off and the image's
 stock OpenSSL config.
@@ -232,10 +252,8 @@ global.security.fips.enabled takes precedence when set.
 With FIPS mode, security.fips.enforced (or global.security.fips.enforced) sets GODEBUG=fips140=only instead.
 */}}
 {{- define "zfslocalpv.zfsPlugin.fipsEnv" -}}
-{{- $fips := dig "security" "fips" "enabled" nil .Values.global -}}
-{{- if not (kindIs "bool" $fips) }}{{ $fips = .Values.security.fips.enabled }}{{ end -}}
-{{- $enforced := dig "security" "fips" "enforced" nil .Values.global -}}
-{{- if not (kindIs "bool" $enforced) }}{{ $enforced = .Values.security.fips.enforced }}{{ end -}}
+{{- $fips := eq (include "zfslocalpv.zfsPlugin.fipsEnabled" .) "true" -}}
+{{- $enforced := eq (include "zfslocalpv.zfsPlugin.fipsValue" (dict "root" . "key" "enforced")) "true" -}}
 - name: GODEBUG
   value: fips140={{ if not $fips }}off{{ else if $enforced }}only{{ else }}on{{ end }}
 - name: OPENSSL_CONF
