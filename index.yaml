@@ -3,7 +3,7 @@ entries:
   zfs-localpv:
   - apiVersion: v2
     appVersion: 2.12.0-develop
-    created: "2026-12-16T16:07:15.291237665Z"
+    created: "2026-12-23T12:06:48.668950716Z"
     dependencies:
     - condition: crds.enabled
       name: crds
@@ -11,7 +11,7 @@ entries:
       version: 2.12.0-develop
     description: Helm chart for CSI Driver for dynamic provisioning of ZFS Persistent
       Local Volumes. For instructions on how to use this helm chart, see - https://openebs.github.io/zfs-localpv/
-    digest: 797e3c633bbb0d293fd20e7b86b1b9d368e628d165126ddaae609080d5efcfb8
+    digest: 8bc3213e7bedefa4b31c047b3637e12d0d1f78ad9a44f0fec1d53ba86dd83da2
     home: https://openebs.io/
     icon: https://raw.githubusercontent.com/cncf/artwork/master/projects/openebs/icon/color/openebs-icon-color.png
     keywords:
@@ -1869,4 +1869,4 @@ entries:
     urls:
     - https://github.com/openebs/zfs-localpv/releases/download/zfs-localpv-1.3.0/zfs-localpv-1.3.0.tgz
     version: 1.3.0
-generated: "2026-12-16T16:07:15.289209209Z"
+generated: "2026-12-23T12:06:48.667265186Z"
