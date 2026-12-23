@@ -142,6 +142,11 @@ zfsController:
       # Overrides the image tag whose default is the chart appVersion.
       tag: v1.13.2
     extraArgs: []
+  snapshot:
+    # Snapshot support: the csi-snapshotter and snapshot-controller containers.
+    # Both need the VolumeSnapshot CRDs. Set this to false to leave both out,
+    # for example when the CRDs are not installed.
+    enabled: true
   snapshotter:
     name: "csi-snapshotter"
     # null inherits logLevel, or the binary default (0).
@@ -156,6 +161,8 @@ zfsController:
       tag: v8.2.0
     extraArgs: []
   snapshotController:
+    # Set to false to leave out only the snapshot controller, e.g. when the
+    # cluster already runs one. Ignored when snapshot.enabled is false.
     enabled: true
     name: "snapshot-controller"
     # null inherits logLevel, or 5 when the common level is unset.
