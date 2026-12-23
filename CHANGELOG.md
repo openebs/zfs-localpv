@@ -97,6 +97,10 @@ different device fails the request.
 the unmount, instead of reporting success. Kubelet retries the call only on an
 error, so the stale target used to be left on the node and break the next
 `NodePublishVolume` for that path.
+ - `NodeUnpublishVolume` now also removes the target path when the volume is no
+longer mounted there. The call used to reply OK and leave the directory behind,
+so a retry that arrived after the unmount had landed and the removal had not
+never cleaned it up.
  - Cloning or restoring outside the pool the StorageClass declares now fails
 with `InvalidArgument` rather than `Internal`. A clone lives in the pool of its
 source and that pool never changes, so the combination cannot become valid.

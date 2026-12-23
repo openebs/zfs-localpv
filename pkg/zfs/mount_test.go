@@ -166,3 +166,33 @@ func TestUmountVolumeRemovesTarget(t *testing.T) {
 		t.Errorf("expected no mounts left, got %v", mounts)
 	}
 }
+
+// TestUmountVolumeRemovesTargetWhenAlreadyUnmounted checks the unpublish retry
+// that arrives once the volume is no longer mounted at the target: the target
+// path is still part of the unpublish and has to be removed.
+func TestUmountVolumeRemovesTargetWhenAlreadyUnmounted(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(base, "pvc-1")
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Nothing is mounted at the target, which is what the mount table shows
+	// after the unmount has landed and the removal of the target has not.
+	mounter := mount.NewFakeMounter(nil)
+	vol := &apis.ZFSVolume{}
+	vol.Name = "pvc-1"
+
+	if err := umountVolume(mounter, vol, target); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Errorf("target path %s should have been removed, stat err: %v", target, err)
+	}
+	if got := mounter.GetLog(); len(got) != 0 {
+		t.Errorf("expected no unmount of a volume that is not mounted, got %v", got)
+	}
+}
