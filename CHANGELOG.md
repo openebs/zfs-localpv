@@ -11,6 +11,10 @@ Hat's preflight checks, run in CI and by `make openshift-preflight`.
 The chart runs it in FIPS mode only when `security.fips.enabled` is set: by
 default it sets `GODEBUG=fips140=off` and the stock OpenSSL config, as before.
 `security.fips.enforced` additionally sets `GODEBUG=fips140=only`.
+With FIPS mode, the chart also passes `--supports-fips=true`, so the driver fails
+to start if it isn't in FIPS mode, e.g. with an older image which doesn't
+support it. `zfs-driver --fips-info` prints its FIPS mode and Go Cryptographic
+Module.
 See [FIPS 140-3](docs/fips.md).
 
  - Configurable container log verbosity
