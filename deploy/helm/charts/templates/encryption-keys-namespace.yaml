@@ -1,5 +1,6 @@
+{{- if .Values.encryptionKeys.enabled }}
 {{- if not .Values.encryptionKeys.namespace }}
-{{- fail "encryptionKeys.namespace must be set" }}
+{{- fail "encryptionKeys.namespace must be set when encryptionKeys.enabled is true" }}
 {{- end }}
 {{- if eq .Values.encryptionKeys.namespace .Release.Namespace }}
 {{- fail "encryptionKeys.namespace must not be the driver namespace: the node agent may create Secrets there" }}
@@ -16,4 +17,5 @@ metadata:
     helm.sh/resource-policy: keep
   labels:
     {{- include "zfslocalpv.zfsNode.labels" . | nindent 4 }}
+{{- end }}
 {{- end }}

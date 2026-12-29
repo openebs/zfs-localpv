@@ -143,8 +143,10 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            {{- if .Values.encryptionKeys.enabled }}
             - name: OPENEBS_ENCRYPTION_KEYS_NAMESPACE
               value: {{ .Values.encryptionKeys.namespace | quote }}
+            {{- end }}
             - name: OPENEBS_IO_INSTALLER_TYPE
               value: "{{ if (not (hasKey .Values.analytics "installerType")) }}zfs-localpv-helm{{ else }}{{ .Values.analytics.installerType }}{{ end }}"
             - name: OPENEBS_IO_ENABLE_ANALYTICS

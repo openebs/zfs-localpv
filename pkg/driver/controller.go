@@ -353,6 +353,12 @@ func volumeKeySource(ctx context.Context, volName, encryption string, autoCreate
 			"applying precedence Secret > auto", volName)
 	}
 	if name == "" {
+		if !zfs.AutoKeysEnabled() {
+			return key, status.Errorf(codes.FailedPrecondition,
+				"pvc %s/%s has a StorageClass with autoCreateEncryptionKey, but generated "+
+					"encryption keys are disabled: install the driver with encryptionKeys.enabled=true",
+				pvcNamespace, pvcName)
+		}
 		// the node creates the key right before the dataset
 		key.secretName, key.secretNamespace = zfs.AutoKeySecretName(volName), zfs.EncryptionKeysNamespace
 		return key, nil

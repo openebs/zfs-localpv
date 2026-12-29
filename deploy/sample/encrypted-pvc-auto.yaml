@@ -1,6 +1,8 @@
 # Example: per-PV ZFS encryption with a key auto-generated and managed by the
 # driver (no per-PVC configuration).
 #
+# Prerequisite: the driver is installed with encryptionKeys.enabled=true (Helm).
+#
 # How it works:
 #   * The StorageClass sets encryption + autoCreateEncryptionKey: "true".
 #   * Right before creating the dataset, the node agent generates a 32-byte hex

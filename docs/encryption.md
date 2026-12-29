@@ -44,7 +44,7 @@ The authoritative source remains the `ZFSVolume` CR (`spec.encryption`,
   not seen: its volume is not encrypted.
 - RBAC (already included in the Helm chart / operator YAML): the controller and
   node components can `get` Secrets cluster-wide (the referenced Secret can live
-  in any PVC namespace). For the auto mode, the node agent can also
+  in any PVC namespace). For the auto mode, once enabled, the node agent can also
   `create`/`delete` Secrets, only in the namespace of the generated keys
   (`openebs-zfs-encryption-keys` by default).
 
@@ -169,14 +169,25 @@ changed as usual.
 
 ## Auto-generated key (driver-managed)
 
-For zero-configuration per-volume encryption, the driver can generate the key
-itself and store it in a Secret it manages, in a namespace of its own (see *The
-namespace of the generated keys*). This is the
-recommended mode for operators and StatefulSets that create PVCs on their own
-(via `volumeClaimTemplates`): each PVC gets its own unique key with **nothing to
-configure per PVC**.
+The driver can also generate the key itself and store it in a Secret it
+manages, in a namespace of its own (see *The namespace of the generated keys*).
+This is the recommended mode for operators and StatefulSets that create PVCs on
+their own (via `volumeClaimTemplates`): each PVC gets its own unique key with
+**nothing to configure per PVC**.
 
-Opt in on the StorageClass with `autoCreateEncryptionKey: "true"`:
+The auto mode is disabled by default, since it gives the node agent write access
+to Secrets. Enable it when installing the driver:
+
+```bash
+helm upgrade --install zfs-localpv openebs-zfslocalpv/zfs-localpv -n openebs \
+  --set encryptionKeys.enabled=true
+```
+
+Without it, a PVC on an auto StorageClass stays `Pending`, refused with
+`FailedPrecondition`. Keys from a PVC annotation work either way. With the
+operator YAML, see *Without Helm*.
+
+Then opt in on the StorageClass with `autoCreateEncryptionKey: "true"`:
 
 ```yaml
 apiVersion: storage.k8s.io/v1
@@ -238,7 +249,9 @@ if this matters for your threat model.
 
 The generated keys live in a namespace of their own,
 `openebs-zfs-encryption-keys` by default (Helm value `encryptionKeys.namespace`).
-The chart and the operator YAML create it. It is kept on `helm uninstall`, like the keys it holds.
+The chart creates it with `encryptionKeys.enabled`, unless
+`encryptionKeys.createNamespace` is false. It is kept on `helm uninstall`, like
+the keys it holds.
 
 The node agent may create and delete Secrets in that namespace. Keep it for the
 keys only, without workloads or ServiceAccounts: if it held a privileged
@@ -252,11 +265,6 @@ there: only Opaque Secrets named `zfs-enc-<volume-id>`, with the
 
 Each volume references its key in that namespace. Keep `encryptionKeys.namespace`
 unchanged while volumes use generated keys.
-
-The operator YAML (`deploy/zfs-operator.yaml`) holds that namespace too.
-**`kubectl delete -f` on it would delete the namespace, and all the generated
-keys with it**: kubectl ignores the Helm keep policy. Remove the namespace from
-the file first, or back the keys up (see *Keeping keys in an external KMS*).
 
 #### Reinstalling the chart
 
@@ -276,6 +284,25 @@ for r in namespace/openebs-zfs-encryption-keys \
 done
 ```
 
+#### Without Helm
+
+The operator YAML (`deploy/zfs-operator.yaml`) is rendered with the defaults, so
+it does not enable the auto mode. To use it, render your own copy from the
+chart, with the value:
+
+```bash
+helm template openebs deploy/helm/charts -n kube-system \
+  --set analytics.installerType=zfs-operator \
+  --set crds.zfsLocalPv.keep=false --set crds.csi.volumeSnapshots.keep=false \
+  --set enableHelmMetaLabels=false \
+  --set encryptionKeys.enabled=true > zfs-operator.yaml
+```
+
+That file then holds the namespace of the keys. **`kubectl delete -f` on it would
+delete that namespace, and all the generated keys with it**: kubectl ignores
+the Helm keep policy. Remove the namespace from the file first, or back the keys
+up (see *Keeping keys in an external KMS*).
+
 ### Using both modes on one StorageClass
 
 The two per-volume modes are evaluated in precedence order, so a **single
@@ -294,7 +321,7 @@ to a KMS, see below), so it is protected two ways:
 - **`immutable: true`** blocks an accidental `kubectl edit`/patch that would
   silently corrupt the key and make the volume unmountable.
 - A **ValidatingAdmissionPolicy** shipped with the Helm chart (Kubernetes >= 1.30,
-  `encryptionPolicies.enabled`, on by default) denies the deletion of these
+  `encryptionPolicies.enabled`, on by default, with `encryptionKeys.enabled`) denies the deletion of these
   Secrets to everyone, cluster-admin included, except the node agent's service
   account, and denies removing their `encryption.openebs.io/auto-managed` label,
   which would bypass the policy. Deleting the namespace of the keys therefore
@@ -316,7 +343,8 @@ the driver. Delete them by hand once no volume uses a generated key anymore.
 
 The policies are not part of the operator YAML (`deploy/zfs-operator.yaml`).
 When installing with it, apply them from the chart as shown in *The annotation
-is immutable*, adding `-n <driver namespace>`. If you changed them, also set
+is immutable*, adding `-n <driver namespace>` and
+`--set encryptionKeys.enabled=true`. If you changed them, also set
 `serviceAccount.zfsNode.name` and `encryptionKeys.namespace` with `--set`.
 
 ### Leftover generated keys
@@ -523,11 +551,11 @@ of the auto mode are immutable and are not meant to be rotated.
   field from the `ZFSVolume` objects, so the driver no longer knows where the key
   is and those volumes cannot be unlocked at mount. Move their data to other
   volumes before downgrading.
-- The auto mode adds to the chart the namespace of the generated keys, a Role
-  for the node agent in it, and two ValidatingAdmissionPolicies. With the
-  operator YAML, apply the policies by hand (see *Protecting the generated
-  keys*). Keep `encryptionKeys.namespace` unchanged across upgrades while
-  volumes use generated keys.
+- The auto mode is off by default. Enabled (`encryptionKeys.enabled`), it adds
+  to the chart the namespace of the generated keys, a Role for the node agent
+  in it, and two ValidatingAdmissionPolicies. With the operator YAML, see
+  *Without Helm*. Keep `encryptionKeys.namespace` unchanged across upgrades
+  while volumes use generated keys.
 
 ---
 
@@ -547,7 +575,8 @@ of the auto mode are immutable and are not meant to be rotated.
 - The node is granted cluster-wide `get` (not `list`) on Secrets, because a
   referenced Secret can live in any PVC namespace. The controller already has
   `get`/`list` on Secrets (the CSI sidecars need it) and only reads them.
-- The auto mode's `create`/`delete` on Secrets is granted to the node agent
+- The auto mode is off by default: the node agent then writes no Secret.
+  Enabled, its `create`/`delete` on Secrets is granted to the node agent
   only, and only in the namespace of the generated keys
   (`openebs-zfs-node-secrets-role`). That namespace holds no privileged
   ServiceAccount, so the node cannot create a token for one. On Kubernetes
@@ -565,6 +594,8 @@ of the auto mode are immutable and are not meant to be rotated.
 - Each volume references its generated key in `encryptionKeys.namespace`. Do
   not delete that namespace, or change the value, while volumes use generated
   keys: back the keys up first (see *Keeping keys in an external KMS*).
+- Disabling the auto mode while volumes use generated keys keeps them usable,
+  but the node no longer deletes their keys with them.
 - **Backup and restore through Velero are not supported** — see *Backup and
   restore (Velero): not supported*.
 

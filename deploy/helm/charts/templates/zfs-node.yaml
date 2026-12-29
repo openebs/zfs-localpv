@@ -105,8 +105,10 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            {{- if .Values.encryptionKeys.enabled }}
             - name: OPENEBS_ENCRYPTION_KEYS_NAMESPACE
               value: {{ .Values.encryptionKeys.namespace | quote }}
+            {{- end }}
             - name: ALLOWED_TOPOLOGIES
               value: "{{ .Values.zfsNode.allowedTopologyKeys }}"
             {{- include "zfslocalpv.zfsPlugin.fipsEnv" . | nindent 12 }}

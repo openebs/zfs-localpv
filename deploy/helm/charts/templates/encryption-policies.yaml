@@ -50,6 +50,7 @@ metadata:
 spec:
   policyName: openebs-zfs-immutable-encryption-annotation
   validationActions: [Deny]
+{{- if .Values.encryptionKeys.enabled }}
 ---
 # A driver-managed encryption key Secret (autoCreateEncryptionKey) holds the
 # only copy of a volume's key: deleting it makes the volume unreadable. Deny its
@@ -166,4 +167,5 @@ spec:
     namespaceSelector:
       matchLabels:
         kubernetes.io/metadata.name: {{ .Values.encryptionKeys.namespace }}
+{{- end }}
 {{- end }}

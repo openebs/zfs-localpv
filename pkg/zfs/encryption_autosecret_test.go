@@ -157,6 +157,15 @@ func TestOwnsAutoKeySecret(t *testing.T) {
 			t.Errorf("%s: ownsAutoKeySecret = %v, want %v", c.name, got, c.want)
 		}
 	}
+
+	// disabled: the node never deletes a key, even one it generated earlier
+	EncryptionKeysNamespace = ""
+	if ownsAutoKeySecret(withRef("pvc-a", AutoKeySecretPrefix+"pvc-a", "")) {
+		t.Error("generated keys disabled: ownsAutoKeySecret must be false")
+	}
+	if ownsAutoKeySecret(withRef("pvc-a", AutoKeySecretPrefix+"pvc-a", "openebs-zfs-encryption-keys")) {
+		t.Error("generated keys disabled: ownsAutoKeySecret must be false for an earlier key")
+	}
 }
 
 func TestRemoveAutoKeySecret(t *testing.T) {

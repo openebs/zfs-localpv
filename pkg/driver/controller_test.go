@@ -257,7 +257,11 @@ func TestVolumeKeySource(t *testing.T) {
 		return nil
 	}
 
-	auto := volumeKey{"zfs-enc-pvc-" + uid, zfs.EncryptionKeysNamespace, "on"}
+	origKeysNs := zfs.EncryptionKeysNamespace
+	defer func() { zfs.EncryptionKeysNamespace = origKeysNs }()
+
+	zfs.EncryptionKeysNamespace = zfs.DefaultEncryptionKeysNamespace
+	auto := volumeKey{"zfs-enc-pvc-" + uid, zfs.DefaultEncryptionKeysNamespace, "on"}
 	tests := map[string]struct {
 		encryption, pvc string
 		autoCreate      bool
@@ -291,4 +295,14 @@ func TestVolumeKeySource(t *testing.T) {
 			}
 		})
 	}
+
+	// generated keys disabled: the auto mode is refused, a user Secret still works
+	zfs.EncryptionKeysNamespace = ""
+	pvcRef := types.NamespacedName{Namespace: "apps", Name: "plain"}
+	_, err := volumeKeySource(context.Background(), "pvc-"+uid, "", true, pvcRef)
+	assert.Equal(t, codes.FailedPrecondition, status.Code(err), "%v", err)
+	pvcRef.Name = "keyed"
+	key, err := volumeKeySource(context.Background(), "pvc-"+uid, "", true, pvcRef)
+	assert.NoError(t, err)
+	assert.Equal(t, volumeKey{"k1", "apps", "on"}, key)
 }

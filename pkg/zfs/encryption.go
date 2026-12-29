@@ -38,23 +38,22 @@ const (
 	autoKeyVolumeField = "volume"
 
 	// EncryptionKeysNamespaceKey is the environment variable naming the namespace
-	// of the generated keys.
+	// of the generated keys. The chart sets it when encryptionKeys.enabled is true.
 	EncryptionKeysNamespaceKey = "OPENEBS_ENCRYPTION_KEYS_NAMESPACE"
-	// DefaultEncryptionKeysNamespace is the namespace of the generated keys when
-	// EncryptionKeysNamespaceKey is not set.
+	// DefaultEncryptionKeysNamespace is the chart's default for encryptionKeys.namespace.
 	DefaultEncryptionKeysNamespace = "openebs-zfs-encryption-keys"
 )
 
-// EncryptionKeysNamespace is the namespace of the generated keys. It is not the
-// driver namespace: the node may create Secrets there, and a namespace without
-// privileged ServiceAccounts keeps it from creating a token for one of them.
-var EncryptionKeysNamespace = encryptionKeysNamespace()
+// EncryptionKeysNamespace is the namespace of the generated keys, empty when they
+// are disabled. It is not the driver namespace: the node may create Secrets
+// there, and a namespace without privileged ServiceAccounts keeps it from
+// creating a token for one of them.
+var EncryptionKeysNamespace = os.Getenv(EncryptionKeysNamespaceKey)
 
-func encryptionKeysNamespace() string {
-	if ns := os.Getenv(EncryptionKeysNamespaceKey); ns != "" {
-		return ns
-	}
-	return DefaultEncryptionKeysNamespace
+// AutoKeysEnabled reports whether the driver may generate keys: the node has
+// write access to Secrets only in the namespace of the generated keys.
+func AutoKeysEnabled() bool {
+	return EncryptionKeysNamespace != ""
 }
 
 var (
@@ -167,7 +166,7 @@ func isAutoKeySecret(s *corev1.Secret) bool {
 // shares its source's key and does not own it.
 func ownsAutoKeySecret(vol *apis.ZFSVolume) bool {
 	ref := vol.Spec.EncryptionKeyRef
-	return ref != nil && ref.Namespace == EncryptionKeysNamespace && ref.Name == AutoKeySecretName(vol.Name)
+	return ref != nil && AutoKeysEnabled() && ref.Namespace == EncryptionKeysNamespace && ref.Name == AutoKeySecretName(vol.Name)
 }
 
 // EnsureAutoKeySecret creates the generated key of vol, right before its dataset.

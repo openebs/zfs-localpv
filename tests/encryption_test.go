@@ -269,7 +269,7 @@ func encMarker(pvcName string) string {
 
 // secretData returns a data entry of a generated key Secret, decoded.
 func secretData(name, entry string) string {
-	stdout, stderr, err := kubectl("get", "secret", name, "-n", zfs.EncryptionKeysNamespace,
+	stdout, stderr, err := kubectl("get", "secret", name, "-n", zfs.DefaultEncryptionKeysNamespace,
 		"-o", "go-template={{index .data \""+entry+"\" | base64decode}}")
 	Expect(err).ShouldNot(HaveOccurred(), "stdout=%s, stderr=%s", stdout, stderr)
 	return string(stdout)
@@ -408,10 +408,10 @@ func encryptionAutoModeTest() {
 			vol := getZVName(pvcName)
 			name, ns := encKeyRef(pvcName)
 			Expect(name).To(Equal(zfs.AutoKeySecretName(vol)))
-			Expect(ns).To(Equal(zfs.EncryptionKeysNamespace))
+			Expect(ns).To(Equal(zfs.DefaultEncryptionKeysNamespace))
 			Expect(encMarker(pvcName)).To(Equal(zfs.EncryptedVolume))
 
-			labels, stderr, err := kubectl("get", "secret", name, "-n", zfs.EncryptionKeysNamespace,
+			labels, stderr, err := kubectl("get", "secret", name, "-n", zfs.DefaultEncryptionKeysNamespace,
 				"-o", "jsonpath={.metadata.labels}")
 			Expect(err).ShouldNot(HaveOccurred(), "stderr=%s", stderr)
 			Expect(string(labels)).To(ContainSubstring(`"` + zfs.AutoKeySecretLabel + `":"true"`))
@@ -440,7 +440,7 @@ func encryptionAutoModeTest() {
 	if keyProtectionInstalled() {
 		By("verifying the admission policy denies deleting a generated key", func() {
 			stdout, stderr, err := kubectl("delete", "secret", zfs.AutoKeySecretName(getZVName(encAutoPvcName1)),
-				"-n", zfs.EncryptionKeysNamespace)
+				"-n", zfs.DefaultEncryptionKeysNamespace)
 			Expect(err).Should(HaveOccurred(), "stdout=%s", stdout)
 			Expect(string(stderr)).To(ContainSubstring("denied"))
 		})
@@ -449,7 +449,7 @@ func encryptionAutoModeTest() {
 	By("verifying the generated key is deleted with its volume", func() {
 		secret := zfs.AutoKeySecretName(getZVName(encAutoPvcName1))
 		deletePVC(encAutoPvcName1)
-		Eventually(func() bool { return secretExists(secret, zfs.EncryptionKeysNamespace) }, 120, 5).Should(BeFalse(),
+		Eventually(func() bool { return secretExists(secret, zfs.DefaultEncryptionKeysNamespace) }, 120, 5).Should(BeFalse(),
 			"while waiting for the generated key %s to be deleted", secret)
 	})
 

@@ -172,6 +172,7 @@ roleRef:
   kind: ClusterRole
   name: openebs-zfs-driver-registrar-role
   apiGroup: rbac.authorization.k8s.io
+{{- if .Values.encryptionKeys.enabled }}
 ---
 # Auto mode (autoCreateEncryptionKey): the node agent creates a volume's key
 # Secret right before creating its dataset, and deletes it once the dataset is
@@ -205,6 +206,7 @@ roleRef:
   kind: Role
   name: openebs-zfs-node-secrets-role
   apiGroup: rbac.authorization.k8s.io
+{{- end }}
 
 {{- if .Values.rbac.pspEnabled }}
 ---
