@@ -91,24 +91,18 @@ func apiContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), kubeAPITimeout)
 }
 
-// autoKeySecretName returns the name of the Secret holding a volume's generated key.
-func autoKeySecretName(volName string) string {
-	return AutoKeySecretPrefix + volName
-}
-
 // provisionAutoKeySecret generates a key and stores it in an immutable Secret, or
 // reuses the Secret if it already exists (e.g. on a retry).
-func provisionAutoKeySecret(ctx context.Context, client kubernetes.Interface, namespace, volName string) (string, string, error) {
-	name := autoKeySecretName(volName)
-	if err := reuseAutoKeySecret(ctx, client, namespace, name); err == nil {
-		return name, namespace, nil
-	} else if !k8serrors.IsNotFound(err) {
-		return "", "", err
+func provisionAutoKeySecret(ctx context.Context, client kubernetes.Interface, namespace, volName string) error {
+	name := AutoKeySecretName(volName)
+	if err := reuseAutoKeySecret(ctx, client, namespace, name); !k8serrors.IsNotFound(err) {
+		// reused, or a real error
+		return err
 	}
 
 	key, err := generateHexKey()
 	if err != nil {
-		return "", "", err
+		return err
 	}
 	// the Secret is the only copy of the key: no edit may replace it
 	immutable := true
@@ -131,15 +125,12 @@ func provisionAutoKeySecret(ctx context.Context, client kubernetes.Interface, na
 		ctx, secret, metav1.CreateOptions{}); err != nil {
 		if k8serrors.IsAlreadyExists(err) {
 			// created meanwhile, maybe by someone else: same checks as above
-			if err := reuseAutoKeySecret(ctx, client, namespace, name); err != nil {
-				return "", "", err
-			}
-			return name, namespace, nil
+			return reuseAutoKeySecret(ctx, client, namespace, name)
 		}
-		return "", "", fmt.Errorf("zfs: create auto key secret %s/%s: %w", namespace, name, err)
+		return fmt.Errorf("zfs: create auto key secret %s/%s: %w", namespace, name, err)
 	}
 	klog.Infof("zfs: created the encryption key secret %s/%s for volume %s", namespace, name, volName)
-	return name, namespace, nil
+	return nil
 }
 
 // reuseAutoKeySecret checks that the existing Secret namespace/name is a
@@ -162,21 +153,21 @@ func reuseAutoKeySecret(ctx context.Context, client kubernetes.Interface, namesp
 	return nil
 }
 
+// AutoKeySecretName returns the name of the Secret holding a volume's generated key.
+func AutoKeySecretName(volName string) string {
+	return AutoKeySecretPrefix + volName
+}
+
 // isAutoKeySecret reports whether s carries the label of a driver-managed key.
 func isAutoKeySecret(s *corev1.Secret) bool {
 	return s.Labels[AutoKeySecretLabel] == autoKeySecretLabelValue
-}
-
-// AutoKeySecretName returns the name of the Secret holding a volume's generated key.
-func AutoKeySecretName(volName string) string {
-	return autoKeySecretName(volName)
 }
 
 // ownsAutoKeySecret reports whether vol's key is its own generated key. A clone
 // shares its source's key and does not own it.
 func ownsAutoKeySecret(vol *apis.ZFSVolume) bool {
 	ref := vol.Spec.EncryptionKeyRef
-	return ref != nil && ref.Namespace == EncryptionKeysNamespace && ref.Name == autoKeySecretName(vol.Name)
+	return ref != nil && ref.Namespace == EncryptionKeysNamespace && ref.Name == AutoKeySecretName(vol.Name)
 }
 
 // EnsureAutoKeySecret creates the generated key of vol, right before its dataset.
@@ -190,32 +181,23 @@ func EnsureAutoKeySecret(vol *apis.ZFSVolume) error {
 	}
 	ctx, cancel := apiContext()
 	defer cancel()
-	_, _, err = provisionAutoKeySecret(ctx, client, EncryptionKeysNamespace, vol.Name)
-	return err
+	return provisionAutoKeySecret(ctx, client, EncryptionKeysNamespace, vol.Name)
 }
 
 // RemoveAutoKeySecret deletes the generated key of vol once its dataset is
 // destroyed. Deleting a key cannot be undone, so it needs proof that the dataset
-// is gone: its parent dataset can be listed, and the dataset is not under it.
+// is gone: its parent dataset can be listed, and the dataset is not in it.
 func RemoveAutoKeySecret(vol *apis.ZFSVolume) error {
 	if !ownsAutoKeySecret(vol) {
 		return nil
 	}
 	volume := vol.Spec.PoolName + "/" + vol.Name
-	missing, err := datasetMissing(vol.Spec.PoolName, volume)
+	missing, err := childMissing(vol.Spec.PoolName, volume)
 	if err != nil {
 		return fmt.Errorf("zfs: keeping the encryption key of %s, cannot confirm that its dataset is gone: %w", volume, err)
 	}
 	if !missing {
 		return fmt.Errorf("zfs: keeping the encryption key of %s, its dataset still exists", volume)
-	}
-	return deleteAutoKeySecret(vol)
-}
-
-// deleteAutoKeySecret deletes the generated key of vol, without checking its dataset.
-func deleteAutoKeySecret(vol *apis.ZFSVolume) error {
-	if !ownsAutoKeySecret(vol) {
-		return nil
 	}
 	client, err := getKubeClient()
 	if err != nil {
@@ -226,13 +208,13 @@ func deleteAutoKeySecret(vol *apis.ZFSVolume) error {
 	return removeAutoKeySecret(ctx, client, EncryptionKeysNamespace, vol.Name)
 }
 
-// datasetMissing reports whether dataset is absent from the datasets under scope,
-// as listed by zfs; a scope that cannot be listed is an error.
-func datasetMissing(scope, dataset string) (bool, error) {
-	cmd := exec.Command(ZFSVolCmd, ZFSListArg, "-H", "-o", "name", "-r", "-t", "filesystem,volume", scope)
-	out, err := runCmd(cmd, scope)
+// childMissing reports whether dataset is absent from the direct children of
+// parent, as listed by zfs; a parent that cannot be listed is an error.
+func childMissing(parent, dataset string) (bool, error) {
+	cmd := exec.Command(ZFSVolCmd, ZFSListArg, "-H", "-o", "name", "-d", "1", "-t", "filesystem,volume", parent)
+	out, err := runCmd(cmd, parent)
 	if err != nil {
-		return false, NewZFSError("zfs list", scope, err, out)
+		return false, NewZFSError("zfs list", parent, err, out)
 	}
 	return !listsDataset(out, dataset), nil
 }
@@ -248,7 +230,7 @@ func listsDataset(out []byte, dataset string) bool {
 }
 
 func removeAutoKeySecret(ctx context.Context, client kubernetes.Interface, namespace, volName string) error {
-	name := autoKeySecretName(volName)
+	name := AutoKeySecretName(volName)
 	s, err := client.CoreV1().Secrets(namespace).Get(ctx, name, metav1.GetOptions{})
 	if k8serrors.IsNotFound(err) {
 		return nil
@@ -266,7 +248,11 @@ func removeAutoKeySecret(ctx context.Context, client kubernetes.Interface, names
 	uid := s.UID
 	err = client.CoreV1().Secrets(namespace).Delete(ctx, name,
 		metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid}})
-	if err != nil && !k8serrors.IsNotFound(err) {
+	if k8serrors.IsNotFound(err) {
+		// deleted meanwhile
+		return nil
+	}
+	if err != nil {
 		return fmt.Errorf("zfs: delete auto key secret %s/%s: %w", namespace, name, err)
 	}
 	klog.Infof("zfs: deleted the encryption key secret %s/%s of volume %s, whose dataset does not exist", namespace, name, volName)

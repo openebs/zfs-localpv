@@ -216,8 +216,8 @@ Behaviour — the key lives exactly as long as the data:
   back the key up, see below). The generation is idempotent across retries, and a
   pre-existing Secret of that name without the label is never adopted.
 - The node agent deletes the Secret only after `zfs destroy` succeeded. A
-  provisioning that fails before the dataset exists leaves no Secret behind,
-  unless the node cannot confirm it (see *Leftover generated keys*).
+  failed creation keeps the Secret: the provisioner retries, and the retry
+  reuses it (see *Leftover generated keys*).
 - Deleting a ZFSVolume **without** destroying its dataset (removing its
   `zfs.openebs.io/finalizer` first, see
   [import-existing-volume.md](./import-existing-volume.md)) keeps the key, so the
@@ -252,6 +252,29 @@ there: only Opaque Secrets named `zfs-enc-<volume-id>`, with the
 
 Each volume references its key in that namespace. Keep `encryptionKeys.namespace`
 unchanged while volumes use generated keys.
+
+The operator YAML (`deploy/zfs-operator.yaml`) holds that namespace too.
+**`kubectl delete -f` on it would delete the namespace, and all the generated
+keys with it**: kubectl ignores the Helm keep policy. Remove the namespace from
+the file first, or back the keys up (see *Keeping keys in an external KMS*).
+
+#### Reinstalling the chart
+
+`helm uninstall` keeps the namespace of the keys and the policy that protects
+them. A new install under the same release name and namespace takes them over.
+
+Under another release name or namespace, Helm refuses them: they belong to the
+old release. Hand them over to the new one first:
+
+```bash
+for r in namespace/openebs-zfs-encryption-keys \
+         validatingadmissionpolicy/openebs-zfs-protect-encryption-keys \
+         validatingadmissionpolicybinding/openebs-zfs-protect-encryption-keys; do
+  kubectl label --overwrite "$r" app.kubernetes.io/managed-by=Helm
+  kubectl annotate --overwrite "$r" meta.helm.sh/release-name=<release> \
+    meta.helm.sh/release-namespace=<driver namespace>
+done
+```
 
 ### Using both modes on one StorageClass
 
@@ -298,15 +321,13 @@ is immutable*, adding `-n <driver namespace>`. If you changed them, also set
 
 ### Leftover generated keys
 
-When the creation of a dataset fails, the node deletes its generated key. It
-first checks that the dataset does not exist, and that its ZFSVolume was not
-replaced by a retry, which may already use the key.
+When the creation of a dataset fails, the node keeps its generated key. The
+provisioner retries with the same volume name, maybe on another node, and the
+retry reuses the key. Deleting the key then could take it away from a retry
+under way.
 
-When it cannot check, the node keeps the key and logs a warning. This happens
-when `zfs list` fails, or when the controller deleted the ZFSVolume after a
-timeout. The provisioner then retries with the same volume name, and the retry
-reuses the key. A key is only left behind if the PVC is deleted while its
-provisioning keeps failing.
+So a key is only left behind if the PVC is deleted while its provisioning keeps
+failing.
 
 Such a key protects no data. To find the generated keys whose volume has no
 ZFSVolume:

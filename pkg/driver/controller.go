@@ -337,10 +337,14 @@ func volumeKeySource(ctx context.Context, volName, encryption string, autoCreate
 	switch encryption {
 	case "off":
 		// fail closed: never create a plaintext volume when a key is requested
+		source := "has a StorageClass with autoCreateEncryptionKey"
+		if name != "" {
+			source = fmt.Sprintf("names the encryption key Secret %s", name)
+		}
 		return key, status.Errorf(codes.InvalidArgument,
-			"an encryption key source was requested (secret-name annotation or "+
-				"autoCreateEncryptionKey) but the StorageClass sets 'encryption: off'; "+
-				"refusing to create an unencrypted volume")
+			"pvc %s/%s %s but the StorageClass sets 'encryption: off'; "+
+				"refusing to create an unencrypted volume",
+			pvcNamespace, pvcName, source)
 	case "":
 		key.encryption = "on"
 	}

@@ -1,3 +1,6 @@
+{{- if not .Values.encryptionKeys.namespace }}
+{{- fail "encryptionKeys.namespace must be set" }}
+{{- end }}
 {{- if eq .Values.encryptionKeys.namespace .Release.Namespace }}
 {{- fail "encryptionKeys.namespace must not be the driver namespace: the node agent may create Secrets there" }}
 {{- end }}

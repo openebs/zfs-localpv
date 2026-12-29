@@ -36,6 +36,9 @@ const (
 	encAutoPvcName1 = "zfspv-pvc-enc-auto-1"
 	encAutoPvcName2 = "zfspv-pvc-enc-auto-2"
 	encAutoAppName  = "busybox-zfspv-enc-auto"
+	encAutoSrcSC    = "zfspv-sc-enc-auto-src"
+	encAutoSrcPvc   = "zfspv-pvc-enc-auto-src"
+	encAutoSrcSnap  = "zfspv-snap-enc-auto-src"
 
 	encAnnotationVAPName = "openebs-zfs-immutable-encryption-annotation"
 	encVAPName           = "openebs-zfs-protect-encryption-keys"
@@ -419,6 +422,20 @@ func encryptionAutoModeTest() {
 		Expect(keys[encAutoPvcName1]).NotTo(Equal(keys[encAutoPvcName2]), "generated keys must differ")
 	})
 	By("Creating and deploying app pod", func() { createDeployVerifyApp(encAutoAppName, encAutoPvcName2) })
+
+	By("refusing a clone or a restore of a source without per-volume key on an auto StorageClass", func() {
+		kubectlApply(encStorageClass(encAutoSrcSC, map[string]string{"encryption": "off"}))
+		createBoundEncPVC(encAutoSrcPvc, encAutoSrcSC, nil, "")
+		expectProvisioningRejected("zfspv-pvc-enc-auto-clone", encAutoSCName, nil, encAutoSrcPvc,
+			"the source has no per-volume key")
+		createSnapshot(encAutoSrcPvc, encAutoSrcSnap)
+		verifySnapshotCreated(encAutoSrcSnap)
+		expectProvisioningRejected("zfspv-pvc-enc-auto-restore", encAutoSCName, nil, "snapshot/"+encAutoSrcSnap,
+			"the source has no per-volume key")
+		deleteSnapshot(encAutoSrcPvc, encAutoSrcSnap)
+		deletePVC(encAutoSrcPvc)
+		deleteStorageClassByName(encAutoSrcSC)
+	})
 
 	if keyProtectionInstalled() {
 		By("verifying the admission policy denies deleting a generated key", func() {

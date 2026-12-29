@@ -18,14 +18,11 @@ func TestProvisionAutoKeySecret(t *testing.T) {
 	ns := "openebs"
 	vol := "pvc-abc"
 
-	name, gotNs, err := provisionAutoKeySecret(context.Background(), client, ns, vol)
-	if err != nil {
+	if err := provisionAutoKeySecret(context.Background(), client, ns, vol); err != nil {
 		t.Fatalf("provisionAutoKeySecret: %v", err)
 	}
-	if name != AutoKeySecretPrefix+vol || gotNs != ns {
-		t.Fatalf("unexpected ref %s/%s", gotNs, name)
-	}
 
+	name := AutoKeySecretPrefix + vol
 	s, err := client.CoreV1().Secrets(ns).Get(context.Background(), name, metav1.GetOptions{})
 	if err != nil {
 		t.Fatalf("secret not created: %v", err)
@@ -57,7 +54,7 @@ func TestProvisionAutoKeySecret(t *testing.T) {
 	}
 
 	// Idempotent: a second call reuses the same Secret without changing the key.
-	if _, _, err := provisionAutoKeySecret(context.Background(), client, ns, vol); err != nil {
+	if err := provisionAutoKeySecret(context.Background(), client, ns, vol); err != nil {
 		t.Fatalf("second provision: %v", err)
 	}
 	s2, _ := client.CoreV1().Secrets(ns).Get(context.Background(), name, metav1.GetOptions{})
@@ -78,7 +75,7 @@ func TestProvisionAutoKeySecret_RefusesUnmanaged(t *testing.T) {
 		},
 		Data: map[string][]byte{encryptionSecretKeyField: []byte("not-ours")},
 	})
-	if _, _, err := provisionAutoKeySecret(context.Background(), client, ns, vol); err == nil {
+	if err := provisionAutoKeySecret(context.Background(), client, ns, vol); err == nil {
 		t.Error("expected refusal to adopt an unlabelled pre-existing secret, got nil")
 	}
 }
@@ -100,7 +97,7 @@ func TestProvisionAutoKeySecret_CreatedMeanwhile(t *testing.T) {
 			}
 			return true, nil, k8serrors.NewAlreadyExists(corev1.Resource("secrets"), other.Name)
 		})
-		_, _, err := provisionAutoKeySecret(context.Background(), client, ns, vol)
+		err := provisionAutoKeySecret(context.Background(), client, ns, vol)
 		if labelled && err != nil {
 			t.Errorf("a driver-managed Secret created meanwhile must be reused, got %v", err)
 		}
@@ -166,7 +163,7 @@ func TestRemoveAutoKeySecret(t *testing.T) {
 	ns := "openebs"
 	t.Run("deletes the driver-managed secret", func(t *testing.T) {
 		client := fake.NewSimpleClientset()
-		if _, _, err := provisionAutoKeySecret(context.Background(), client, ns, "pvc-a"); err != nil {
+		if err := provisionAutoKeySecret(context.Background(), client, ns, "pvc-a"); err != nil {
 			t.Fatalf("provision: %v", err)
 		}
 		if err := removeAutoKeySecret(context.Background(), client, ns, "pvc-a"); err != nil {

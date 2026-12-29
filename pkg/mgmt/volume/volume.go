@@ -83,12 +83,12 @@ func (c *ZVController) syncZV(zv *apis.ZFSVolume) error {
 			// destroy only if other finalizers have been removed
 			err = zfs.DestroyVolume(zv)
 			if err == nil {
-				zfs.EmitSuccessEvent(c.recorder, zv, zfs.ReasonDestroyed, "volume destroyed")
 				// the data is gone: delete the generated key before releasing the CR
 				if err = zfs.RemoveAutoKeySecret(zv); err != nil {
 					zfs.EmitFailureEvent(c.recorder, zv, zfs.ReasonDestroyFailed, err)
 					return err
 				}
+				zfs.EmitSuccessEvent(c.recorder, zv, zfs.ReasonDestroyed, "volume destroyed")
 				err = zfs.RemoveVolumeFinalizer(zv)
 			} else {
 				zfs.EmitFailureEvent(c.recorder, zv, zfs.ReasonDestroyFailed, err)
