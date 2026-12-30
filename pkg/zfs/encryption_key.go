@@ -2,11 +2,13 @@ package zfs
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 )
@@ -17,6 +19,15 @@ const (
 	// hexKeyLen is the length of a 32-byte key encoded as hex (keyformat=hex).
 	hexKeyLen = 64
 )
+
+// generateHexKey returns a new 32-byte key as 64 hex characters.
+func generateHexKey() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("generate encryption key: %w", err)
+	}
+	return hex.EncodeToString(b), nil
+}
 
 // validateHexKey checks that key is 64 hex characters (32 bytes).
 func validateHexKey(key string) error {
@@ -51,6 +62,12 @@ func fetchKeyFromSecretWithClient(ctx context.Context, client kubernetes.Interfa
 	if err != nil {
 		return "", fmt.Errorf("zfs: get encryption key secret %s/%s: %w", namespace, name, err)
 	}
+	return keyFromSecret(secret)
+}
+
+// keyFromSecret returns the key held by secret, once validated.
+func keyFromSecret(secret *corev1.Secret) (string, error) {
+	namespace, name := secret.Namespace, secret.Name
 	raw, ok := secret.Data[encryptionSecretKeyField]
 	if !ok {
 		return "", fmt.Errorf("zfs: encryption key secret %s/%s has no %q data key",

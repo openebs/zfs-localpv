@@ -565,6 +565,13 @@ func CreateVolume(vol *apis.ZFSVolume) error {
 				klog.Errorf("zfs: could not create volume %v error: %s", volume, kerr)
 				return kerr
 			}
+			// auto mode: the node creates the key right before the dataset. A
+			// failed creation keeps it: a retry, maybe on another node, reuses
+			// it, and a key without data protects nothing.
+			if kerr := EnsureAutoKeySecret(vol); kerr != nil {
+				klog.Errorf("zfs: could not create the encryption key secret for %v error: %s", volume, kerr)
+				return kerr
+			}
 			ctx, cancel := apiContext()
 			key, kerr := FetchEncryptionKey(ctx, vol)
 			cancel()

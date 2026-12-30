@@ -17,22 +17,33 @@ import (
 var _ = Describe("[zfspv] TEST PER-VOLUME ENCRYPTION", func() {
 	Context("App is deployed with zfs driver", func() {
 		It("Running per-volume encryption test with a key Secret", encryptionSecretModeTest)
+		It("Running per-volume encryption test with generated keys", encryptionAutoModeTest)
 	})
 })
 
 const (
-	encSCName      = "zfspv-sc-enc"
-	encPlainSCName = "zfspv-sc-enc-plain"
-	encTypoSCName  = "zfspv-sc-enc-typo"
-	encOffSCName   = "zfspv-sc-enc-off"
-	encZvolSCName  = "zfspv-sc-enc-zvol"
-	encKeySecret   = "zfspv-enc-key"
-	encPvcName     = "zfspv-pvc-enc"
-	encAppName     = "busybox-zfspv-enc"
-	encZvolPvcName = "zfspv-pvc-enc-zvol"
-	encZvolAppName = "busybox-zfspv-enc-zvol"
+	encSCName       = "zfspv-sc-enc"
+	encAutoSCName   = "zfspv-sc-enc-auto"
+	encPlainSCName  = "zfspv-sc-enc-plain"
+	encTypoSCName   = "zfspv-sc-enc-typo"
+	encOffSCName    = "zfspv-sc-enc-off"
+	encZvolSCName   = "zfspv-sc-enc-zvol"
+	encKeySecret    = "zfspv-enc-key"
+	encPvcName      = "zfspv-pvc-enc"
+	encAppName      = "busybox-zfspv-enc"
+	encZvolPvcName  = "zfspv-pvc-enc-zvol"
+	encZvolAppName  = "busybox-zfspv-enc-zvol"
+	encAutoPvcName1 = "zfspv-pvc-enc-auto-1"
+	encAutoPvcName2 = "zfspv-pvc-enc-auto-2"
+	encAutoAppName  = "busybox-zfspv-enc-auto"
+	encAutoSrcSC    = "zfspv-sc-enc-auto-src"
+	encAutoSrcPvc   = "zfspv-pvc-enc-auto-src"
+	encAutoSrcSnap  = "zfspv-snap-enc-auto-src"
 
 	encAnnotationVAPName = "openebs-zfs-immutable-encryption-annotation"
+	encVAPName           = "openebs-zfs-protect-encryption-keys"
+	// encKeysNamespace is the encryptionKeys.namespace that ci/ci-test.sh installs.
+	encKeysNamespace = "openebs-zfs-encryption-keys"
 )
 
 // encStorageClass returns a StorageClass manifest on the test pool, with the
@@ -258,8 +269,23 @@ func encMarker(pvcName string) string {
 	return string(stdout)
 }
 
-func secretExists(name string) bool {
-	_, _, err := kubectl("get", "secret", name, "-n", OpenEBSNamespace)
+// secretData returns a data entry of a generated key Secret, decoded.
+func secretData(name, entry string) string {
+	stdout, stderr, err := kubectl("get", "secret", name, "-n", encKeysNamespace,
+		"-o", "go-template={{index .data \""+entry+"\" | base64decode}}")
+	Expect(err).ShouldNot(HaveOccurred(), "stdout=%s, stderr=%s", stdout, stderr)
+	return string(stdout)
+}
+
+func secretExists(name, namespace string) bool {
+	_, _, err := kubectl("get", "secret", name, "-n", namespace)
+	return err == nil
+}
+
+// keyProtectionInstalled reports whether the chart rendered the admission
+// policy protecting the generated keys (Kubernetes >= 1.30).
+func keyProtectionInstalled() bool {
+	_, _, err := kubectl("get", "validatingadmissionpolicy", encVAPName)
 	return err == nil
 }
 
@@ -360,7 +386,7 @@ func encryptionSecretModeTest() {
 	deletePVC(encPvcName)
 	By("verifying the volume is destroyed and the user Secret left in place", func() {
 		Expect(IsZVDeletedEventually(zvName)).To(BeTrue(), "while waiting for zfs volume %s to be deleted", zvName)
-		Expect(secretExists(encKeySecret)).To(BeTrue())
+		Expect(secretExists(encKeySecret, OpenEBSNamespace)).To(BeTrue())
 	})
 
 	deleteKeySecret(encKeySecret)
@@ -368,4 +394,69 @@ func encryptionSecretModeTest() {
 	deleteStorageClassByName(encTypoSCName)
 	deleteStorageClassByName(encOffSCName)
 	deleteStorageClassByName(encSCName)
+}
+
+func encryptionAutoModeTest() {
+	kubectlApply(encStorageClass(encAutoSCName, map[string]string{
+		"encryption":              "aes-256-gcm",
+		"autoCreateEncryptionKey": "true",
+	}))
+	createBoundEncPVC(encAutoPvcName1, encAutoSCName, nil, "")
+	createBoundEncPVC(encAutoPvcName2, encAutoSCName, nil, "")
+
+	keys := map[string]string{}
+	By("verifying each volume has its own generated key", func() {
+		for _, pvcName := range []string{encAutoPvcName1, encAutoPvcName2} {
+			vol := getZVName(pvcName)
+			name, ns := encKeyRef(pvcName)
+			Expect(name).To(Equal(zfs.AutoKeySecretName(vol)))
+			Expect(ns).To(Equal(encKeysNamespace))
+			Expect(encMarker(pvcName)).To(Equal(zfs.EncryptedVolume))
+
+			labels, stderr, err := kubectl("get", "secret", name, "-n", encKeysNamespace,
+				"-o", "jsonpath={.metadata.labels}")
+			Expect(err).ShouldNot(HaveOccurred(), "stderr=%s", stderr)
+			Expect(string(labels)).To(ContainSubstring(`"` + zfs.AutoKeySecretLabel + `":"true"`))
+			Expect(secretData(name, "volume")).To(Equal(vol))
+			keys[pvcName] = secretData(name, "key")
+			Expect(keys[pvcName]).To(HaveLen(64))
+		}
+		Expect(keys[encAutoPvcName1]).NotTo(Equal(keys[encAutoPvcName2]), "generated keys must differ")
+	})
+	By("Creating and deploying app pod", func() { createDeployVerifyApp(encAutoAppName, encAutoPvcName2) })
+
+	By("refusing a clone or a restore of a source without per-volume key on an auto StorageClass", func() {
+		kubectlApply(encStorageClass(encAutoSrcSC, map[string]string{"encryption": "off"}))
+		createBoundEncPVC(encAutoSrcPvc, encAutoSrcSC, nil, "")
+		expectProvisioningRejected("zfspv-pvc-enc-auto-clone", encAutoSCName, nil, encAutoSrcPvc,
+			"the source has no per-volume key")
+		createSnapshot(encAutoSrcPvc, encAutoSrcSnap)
+		verifySnapshotCreated(encAutoSrcSnap)
+		expectProvisioningRejected("zfspv-pvc-enc-auto-restore", encAutoSCName, nil, "snapshot/"+encAutoSrcSnap,
+			"the source has no per-volume key")
+		deleteSnapshot(encAutoSrcPvc, encAutoSrcSnap)
+		deletePVC(encAutoSrcPvc)
+		deleteStorageClassByName(encAutoSrcSC)
+	})
+
+	if keyProtectionInstalled() {
+		By("verifying the admission policy denies deleting a generated key", func() {
+			stdout, stderr, err := kubectl("delete", "secret", zfs.AutoKeySecretName(getZVName(encAutoPvcName1)),
+				"-n", encKeysNamespace)
+			Expect(err).Should(HaveOccurred(), "stdout=%s", stdout)
+			Expect(string(stderr)).To(ContainSubstring("denied"))
+		})
+	}
+
+	By("verifying the generated key is deleted with its volume", func() {
+		secret := zfs.AutoKeySecretName(getZVName(encAutoPvcName1))
+		deletePVC(encAutoPvcName1)
+		Eventually(func() bool { return secretExists(secret, encKeysNamespace) }, 120, 5).Should(BeFalse(),
+			"while waiting for the generated key %s to be deleted", secret)
+	})
+
+	By("Deleting application deployment")
+	deleteAppDeployment(encAutoAppName)
+	deletePVC(encAutoPvcName2)
+	deleteStorageClassByName(encAutoSCName)
 }
