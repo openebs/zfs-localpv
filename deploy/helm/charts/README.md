@@ -109,7 +109,7 @@ The following table lists the configurable parameters of the OpenEBS ZFS Localpv
 | `zfsController.provisioner.image.pullPolicy`                          | string | `"IfNotPresent"`            | Image pull policy for the CSI provisioner.                                                             |
 | `zfsController.provisioner.image.registry`                            | string | `"registry.k8s.io/"`        | Image registry for the CSI provisioner.                                                                |
 | `zfsController.provisioner.image.repository`                          | string | `"sig-storage/csi-provisioner"` | Image repository for the CSI provisioner.                                                              |
-| `zfsController.provisioner.image.tag`                                 | string | `"v5.2.0"`                  | Image tag for the CSI provisioner.                                                                      |
+| `zfsController.provisioner.image.tag`                                 | string | `"v6.4.1"`                  | Image tag for the CSI provisioner.                                                                      |
 | `zfsController.provisioner.logLevel`                                  | int/null | `null`                    | CSI provisioner verbosity; inherits `logLevel`, otherwise `5`. |
 | `zfsController.provisioner.name`                                      | string | `"csi-provisioner"`         | Name of the CSI provisioner container.                                                                 |
 | `zfsController.replicas`                                              | int    | `1`                         | Number of replicas for the ZFS controller deployment.                                                  |
@@ -117,7 +117,7 @@ The following table lists the configurable parameters of the OpenEBS ZFS Localpv
 | `zfsController.resizer.image.pullPolicy`                              | string | `"IfNotPresent"`            | Image pull policy for the CSI resizer.                                                                 |
 | `zfsController.resizer.image.registry`                                | string | `"registry.k8s.io/"`        | Image registry for the CSI resizer.                                                                    |
 | `zfsController.resizer.image.repository`                              | string | `"sig-storage/csi-resizer"` | Image repository for the CSI resizer.                                                                  |
-| `zfsController.resizer.image.tag`                                     | string | `"v1.13.2"`                 | Image tag for the CSI resizer.                                                                          |
+| `zfsController.resizer.image.tag`                                     | string | `"v2.3.1"`                  | Image tag for the CSI resizer.                                                                          |
 | `zfsController.resizer.logLevel`                                      | int/null | `null`                    | CSI resizer verbosity; inherits `logLevel`, otherwise `5`. |
 | `zfsController.resizer.name`                                          | string | `"csi-resizer"`             | Name of the CSI resizer container.                                                                     |
 | `zfsController.resources`                                             | map    | `{}`                        | Resource requests and limits for the ZFS controller pods.                                               |
@@ -127,7 +127,7 @@ The following table lists the configurable parameters of the OpenEBS ZFS Localpv
 | `zfsController.snapshotController.image.pullPolicy`                   | string | `"IfNotPresent"`            | Image pull policy for the snapshot controller.                                                          |
 | `zfsController.snapshotController.image.registry`                     | string | `"registry.k8s.io/"`        | Image registry for the snapshot controller.                                                             |
 | `zfsController.snapshotController.image.repository`                   | string | `"sig-storage/snapshot-controller"` | Image repository for the snapshot controller.                                                           |
-| `zfsController.snapshotController.image.tag`                          | string | `"v8.2.0"`                  | Image tag for the snapshot controller. 
+| `zfsController.snapshotController.image.tag`                          | string | `"v8.7.1"`                  | Image tag for the snapshot controller. 
 | `zfsController.snapshotController.name`                               | string | `"snapshot-controller"`     | Name of the snapshot controller container. |
 | `zfsController.snapshotController.logLevel`                           | int/null | `null`                    | Snapshot controller verbosity; inherits `logLevel`, otherwise `5`. |
 | `zfsController.snapshotter.logLevel`                                  | int/null | `null`                    | CSI snapshotter verbosity; inherits `logLevel`, otherwise the binary default (`0`). |
@@ -135,7 +135,7 @@ The following table lists the configurable parameters of the OpenEBS ZFS Localpv
 | `zfsController.snapshotter.image.pullPolicy`                          | string | `"IfNotPresent"`            | Image pull policy for the CSI snapshotter. |
 | `zfsController.snapshotter.image.registry`                            | string | `"registry.k8s.io/"`        | Image registry for the CSI snapshotter. |
 | `zfsController.snapshotter.image.repository`                          | string | `"sig-storage/csi-snapshotter"`| Image repository for the CSI snapshotter. |
-| `zfsController.snapshotter.image.tag`                                 | string | `"v8.2.0"`                  | Image tag for the CSI snapshotter. |
+| `zfsController.snapshotter.image.tag`                                 | string | `"v8.7.1"`                  | Image tag for the CSI snapshotter. |
 | `zfsController.snapshotter.name`                                      | string | `"csi-snapshotter"`         | Name of the CSI snapshotter container. |
 | `zfsController.tolerations`                                           | list   | `[]`                        | Tolerations for scheduling ZFS controller pods. |
 | `zfsController.updateStrategy`                                        | map    | `{"type":"RollingUpdate"}`  | Deployment strategy of the ZFS controller. |
@@ -148,7 +148,7 @@ The following table lists the configurable parameters of the OpenEBS ZFS Localpv
 | `zfsNode.driverRegistrar.image.pullPolicy`                            | string | `"IfNotPresent"`            | Image pull policy for the CSI node driver registrar. |
 | `zfsNode.driverRegistrar.image.registry`                              | string | `"registry.k8s.io/"`        | Image registry for the CSI node driver registrar. |
 | `zfsNode.driverRegistrar.image.repository`                            | string | `"sig-storage/csi-node-driver-registrar"`| Image repository for the CSI node driver registrar. |
-| `zfsNode.driverRegistrar.image.tag`                                   | string | `"v2.13.0"`                 | Image tag for the CSI node driver registrar. |
+| `zfsNode.driverRegistrar.image.tag`                                   | string | `"v2.18.1"`                 | Image tag for the CSI node driver registrar. |
 | `zfsNode.driverRegistrar.logLevel`                                    | int/null | `null`                    | CSI node driver registrar verbosity; inherits `logLevel`, otherwise `5`. |
 | `zfsNode.driverRegistrar.name`                                        | string | `"csi-node-driver-registrar"`| Name of the CSI node driver registrar container. |
 | `zfsNode.encrKeysDir`                                                 | string | `"/home/keys"`              | Host directory holding the keys of encrypted volumes, mounted at `/home/keys` in the plugin. |

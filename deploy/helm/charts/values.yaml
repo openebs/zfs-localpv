@@ -73,7 +73,7 @@ zfsNode:
       repository: sig-storage/csi-node-driver-registrar
       pullPolicy: IfNotPresent
       # Overrides the image tag whose default is the chart appVersion.
-      tag: v2.13.0
+      tag: v2.18.1
   updateStrategy:
     type: RollingUpdate
     rollingUpdate:
@@ -140,7 +140,7 @@ zfsController:
       repository: sig-storage/csi-resizer
       pullPolicy: IfNotPresent
       # Overrides the image tag whose default is the chart appVersion.
-      tag: v1.13.2
+      tag: v2.3.1
     extraArgs: []
   snapshotter:
     name: "csi-snapshotter"
@@ -153,7 +153,7 @@ zfsController:
       repository: sig-storage/csi-snapshotter
       pullPolicy: IfNotPresent
       # Overrides the image tag whose default is the chart appVersion.
-      tag: v8.2.0
+      tag: v8.7.1
     extraArgs: []
   snapshotController:
     enabled: true
@@ -167,7 +167,7 @@ zfsController:
       repository: sig-storage/snapshot-controller
       pullPolicy: IfNotPresent
       # Overrides the image tag whose default is the chart appVersion.
-      tag: v8.2.0
+      tag: v8.7.1
     extraArgs: []
   provisioner:
     name: "csi-provisioner"
@@ -180,7 +180,7 @@ zfsController:
       repository: sig-storage/csi-provisioner
       pullPolicy: IfNotPresent
       # Overrides the image tag whose default is the chart appVersion.
-      tag: v5.2.0
+      tag: v6.4.1
     extraArgs: []
   updateStrategy:
     type: RollingUpdate

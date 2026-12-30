@@ -2629,7 +2629,7 @@ rules:
     resources: ["persistentvolumeclaims/status"]
     verbs: ["update", "patch"]
   - apiGroups: ["storage.k8s.io"]
-    resources: ["storageclasses", "csinodes"]
+    resources: ["storageclasses", "csinodes", "volumeattributesclasses"]
     verbs: ["get", "list", "watch"]
   - apiGroups: [ "storage.k8s.io" ]
     resources: [ "csistoragecapacities"]
@@ -2823,7 +2823,7 @@ spec:
       hostNetwork: true
       containers:
         - name: csi-node-driver-registrar
-          image: "registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.13.0"
+          image: "registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.18.1"
           imagePullPolicy: IfNotPresent
           args:
             - "--v=5"
@@ -2968,7 +2968,7 @@ spec:
       serviceAccountName: openebs-zfs-controller-sa
       containers:
         - name: csi-resizer
-          image: "registry.k8s.io/sig-storage/csi-resizer:v1.13.2"
+          image: "registry.k8s.io/sig-storage/csi-resizer:v2.3.1"
           args:
             - "--v=5"
             - "--csi-address=$(ADDRESS)"            
@@ -2982,7 +2982,7 @@ spec:
           resources:
             {}
         - name: csi-snapshotter
-          image: "registry.k8s.io/sig-storage/csi-snapshotter:v8.2.0"
+          image: "registry.k8s.io/sig-storage/csi-snapshotter:v8.7.1"
           imagePullPolicy: IfNotPresent
           args:
             - "--csi-address=$(ADDRESS)"
@@ -2996,14 +2996,15 @@ spec:
           resources:
             {}
         - name: snapshot-controller
-          image: "registry.k8s.io/sig-storage/snapshot-controller:v8.2.0"
+          image: "registry.k8s.io/sig-storage/snapshot-controller:v8.7.1"
           args:
-            - "--v=5"            
+            - "--v=5"
+            - "--feature-gates=CSIVolumeGroupSnapshot=false"            
           imagePullPolicy: IfNotPresent
           resources:
             {}
         - name: csi-provisioner
-          image: "registry.k8s.io/sig-storage/csi-provisioner:v5.2.0"
+          image: "registry.k8s.io/sig-storage/csi-provisioner:v6.4.1"
           imagePullPolicy: IfNotPresent
           args:
             - "--csi-address=$(ADDRESS)"

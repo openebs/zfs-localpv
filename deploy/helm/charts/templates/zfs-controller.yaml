@@ -91,6 +91,7 @@ spec:
           image: {{ include "zfslocalpv.common.image" (dict "imageRoot" .Values.zfsController.snapshotController.image "global" .Values.global) | quote }}
           args:
             - "--v={{ include "zfslocalpv.common.logLevel" (dict "component" .Values.zfsController.snapshotController "commonLevel" .Values.logLevel "defaultLevel" 5) }}"
+            - "--feature-gates=CSIVolumeGroupSnapshot=false"
             {{- include "zfslocalpv.zfsController.leaderElection" . | indent 12 }}
           {{- range .Values.zfsController.snapshotController.extraArgs }}
             - {{ tpl . $ | quote }}
