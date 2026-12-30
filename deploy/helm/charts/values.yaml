@@ -264,8 +264,9 @@ encryptionKeys:
   enabled: false
   # The node agent may create Secrets there, so it must be a namespace of its
   # own, without workloads or ServiceAccounts, and not the driver namespace.
+  # Required with enabled, no default: for example openebs-zfs-encryption-keys.
   # Keep it unchanged while volumes use generated keys.
-  namespace: openebs-zfs-encryption-keys
+  namespace: ""
   # Create the namespace. It is kept on helm uninstall, like the keys it holds.
   createNamespace: true
 

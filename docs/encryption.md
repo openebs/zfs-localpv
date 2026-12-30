@@ -46,7 +46,7 @@ The authoritative source remains the `ZFSVolume` CR (`spec.encryption`,
   node components can `get` Secrets cluster-wide (the referenced Secret can live
   in any PVC namespace). For the auto mode, once enabled, the node agent can also
   `create`/`delete` Secrets, only in the namespace of the generated keys
-  (`openebs-zfs-encryption-keys` by default).
+  (chosen at install).
 
 ---
 
@@ -176,11 +176,13 @@ their own (via `volumeClaimTemplates`): each PVC gets its own unique key with
 **nothing to configure per PVC**.
 
 The auto mode is disabled by default, since it gives the node agent write access
-to Secrets. Enable it when installing the driver:
+to Secrets. Enable it when installing the driver, with the namespace that will
+hold the generated keys (see *The namespace of the generated keys*):
 
 ```bash
 helm upgrade --install zfs-localpv openebs-zfslocalpv/zfs-localpv -n openebs \
-  --set encryptionKeys.enabled=true
+  --set encryptionKeys.enabled=true \
+  --set encryptionKeys.namespace=openebs-zfs-encryption-keys
 ```
 
 Without it, a PVC on an auto StorageClass stays `Pending`, refused with
@@ -247,11 +249,13 @@ if this matters for your threat model.
 
 ### The namespace of the generated keys
 
-The generated keys live in a namespace of their own,
-`openebs-zfs-encryption-keys` by default (Helm value `encryptionKeys.namespace`).
-The chart creates it with `encryptionKeys.enabled`, unless
-`encryptionKeys.createNamespace` is false. It is kept on `helm uninstall`, like
-the keys it holds.
+The generated keys live in a namespace of their own, set with the Helm value
+`encryptionKeys.namespace`. It has no default: the chart refuses
+`encryptionKeys.enabled` without it. This page uses
+`openebs-zfs-encryption-keys`: replace it with yours in the commands.
+
+The chart creates the namespace, unless `encryptionKeys.createNamespace` is
+false. It is kept on `helm uninstall`, like the keys it holds.
 
 The node agent may create and delete Secrets in that namespace. Keep it for the
 keys only, without workloads or ServiceAccounts: if it held a privileged
@@ -295,7 +299,8 @@ helm template openebs deploy/helm/charts -n kube-system \
   --set analytics.installerType=zfs-operator \
   --set crds.zfsLocalPv.keep=false --set crds.csi.volumeSnapshots.keep=false \
   --set enableHelmMetaLabels=false \
-  --set encryptionKeys.enabled=true > zfs-operator.yaml
+  --set encryptionKeys.enabled=true \
+  --set encryptionKeys.namespace=openebs-zfs-encryption-keys > zfs-operator.yaml
 ```
 
 That file then holds the namespace of the keys. **`kubectl delete -f` on it would
@@ -344,8 +349,9 @@ the driver. Delete them by hand once no volume uses a generated key anymore.
 The policies are not part of the operator YAML (`deploy/zfs-operator.yaml`).
 When installing with it, apply them from the chart as shown in *The annotation
 is immutable*, adding `-n <driver namespace>` and
-`--set encryptionKeys.enabled=true`. If you changed them, also set
-`serviceAccount.zfsNode.name` and `encryptionKeys.namespace` with `--set`.
+`--set encryptionKeys.enabled=true` and `--set encryptionKeys.namespace=<keys
+namespace>`. If you changed it, also set `serviceAccount.zfsNode.name` with
+`--set`.
 
 ### Leftover generated keys
 

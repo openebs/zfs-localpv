@@ -40,8 +40,6 @@ const (
 	// EncryptionKeysNamespaceKey is the environment variable naming the namespace
 	// of the generated keys. The chart sets it when encryptionKeys.enabled is true.
 	EncryptionKeysNamespaceKey = "OPENEBS_ENCRYPTION_KEYS_NAMESPACE"
-	// DefaultEncryptionKeysNamespace is the chart's default for encryptionKeys.namespace.
-	DefaultEncryptionKeysNamespace = "openebs-zfs-encryption-keys"
 )
 
 // EncryptionKeysNamespace is the namespace of the generated keys, empty when they

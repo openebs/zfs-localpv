@@ -260,8 +260,9 @@ func TestVolumeKeySource(t *testing.T) {
 	origKeysNs := zfs.EncryptionKeysNamespace
 	defer func() { zfs.EncryptionKeysNamespace = origKeysNs }()
 
-	zfs.EncryptionKeysNamespace = zfs.DefaultEncryptionKeysNamespace
-	auto := volumeKey{"zfs-enc-pvc-" + uid, zfs.DefaultEncryptionKeysNamespace, "on"}
+	const keysNs = "openebs-zfs-encryption-keys"
+	zfs.EncryptionKeysNamespace = keysNs
+	auto := volumeKey{"zfs-enc-pvc-" + uid, keysNs, "on"}
 	tests := map[string]struct {
 		encryption, pvc string
 		autoCreate      bool

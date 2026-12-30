@@ -72,8 +72,8 @@ the key in an immutable Secret `zfs-enc-<volume>` right before creating the
 dataset, and deletes it once the dataset is destroyed. The auto mode is
 off by default and enabled with `encryptionKeys.enabled`, since it gives the
 node agent write access to Secrets. The keys live in a namespace of their own,
-`openebs-zfs-encryption-keys` by default (`encryptionKeys.namespace`), created
-by the chart and kept on `helm uninstall`. On Kubernetes 1.30+, two
+set with `encryptionKeys.namespace` (no default), created by the chart and kept
+on `helm uninstall`. On Kubernetes 1.30+, two
 ValidatingAdmissionPolicies shipped with the chart (`encryptionPolicies.enabled`)
 protect these Secrets from deletion and restrict the Secrets the node agent may
 create.
