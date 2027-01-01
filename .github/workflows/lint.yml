@@ -69,7 +69,7 @@ jobs:
 
       - name: Lint Check
         if: steps.filter.outputs.code == 'true' && inputs.branch-name
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: ${{ steps.golangci-lint.outputs.version }}
           args: ${{ steps.golangci-lint.outputs.args }}

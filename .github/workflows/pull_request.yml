@@ -87,7 +87,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: ["csi-driver"]
     steps:
-      - uses: openebs/linux-utils/.github/actions/openshift-preflight@97371518f9997785298deb06c1425d1ced6186f0 # develop
+      - uses: openebs/linux-utils/.github/actions/openshift-preflight@ccb5f671703d96c9c3d8515b65b05bc7aef18b33 # develop
         with:
           image-artifact: zfs-driver-image
           image: ${{ runner.temp }}/zfs-driver.tar
@@ -98,7 +98,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: ["csi-driver"]
     steps:
-      - uses: openebs/linux-utils/.github/actions/fips-check@97371518f9997785298deb06c1425d1ced6186f0 # develop
+      - uses: openebs/linux-utils/.github/actions/fips-check@ccb5f671703d96c9c3d8515b65b05bc7aef18b33 # develop
         with:
           image-artifact: zfs-driver-image
           image: ${{ runner.temp }}/zfs-driver.tar
